@@ -23,7 +23,6 @@ jobs:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
           project_id: hub-digital-cambui
-      - name: Install Firebase CLI
-        run: npm install --global firebase-tools@14
-      - name: Deploy indexes only (never rules or application data)
-        run: firebase deploy --only firestore:indexes --project hub-digital-cambui --non-interactive
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Create only approved missing indexes
+        run: python3 scripts/deploy-approved-indexes.py
