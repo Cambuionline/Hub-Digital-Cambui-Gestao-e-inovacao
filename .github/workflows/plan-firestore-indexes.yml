@@ -1,0 +1,27 @@
+name: Plan missing Firestore indexes (read-only)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_project:
+        description: 'Type hub-digital-cambui'
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/feat/admin-security-phase2' && inputs.confirm_project == 'hub-digital-cambui'
+    environment: firebase-indexes-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: hub-digital-cambui
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Compare local and remote indexes without changes
+        run: python3 scripts/plan-firestore-indexes.py
