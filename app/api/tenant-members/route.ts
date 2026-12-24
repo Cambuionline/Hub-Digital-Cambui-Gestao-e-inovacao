@@ -6,7 +6,7 @@ import {TENANT_ROLES,type TenantRole} from '@/lib/tenant-permissions';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(x);
-const roles=TENANT_ROLES.filter(r=>r!=='owner');
+const roles:readonly TenantRole[]=TENANT_ROLES.filter(r=>r!=='owner');
 /** Owner-only listing. No cross-tenant query or privileged client SDK. */
 export async function GET(req:NextRequest){
  try{const tenantId=req.nextUrl.searchParams.get('tenantId');if(!validId(tenantId))return reply({error:'Organização inválida'},400);
