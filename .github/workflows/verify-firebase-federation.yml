@@ -22,6 +22,8 @@ jobs:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
           project_id: hub-digital-cambui
+      - name: Install Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
       - name: Verify authenticated service account without deployment
         run: |
           set -euo pipefail
