@@ -11,7 +11,7 @@ export async function GET(req:NextRequest){
   const db=adminDb();
   const memberships=await db.collectionGroup('members').where('uid','==',actor.uid).limit(51).get();
   if(memberships.size>50)return reply({error:'Limite de organizações excedido; contate o suporte'},409);
-  const active=memberships.docs.filter(d=>d.ref.parent.parent?.parent?.id===undefined&&d.ref.parent.parent?.parent===undefined&&d.ref.parent.parent?.id&&d.get('status')==='active'&&TENANT_ROLES.includes(d.get('role') as TenantRole));
+  const active=memberships.docs.filter(d=>d.ref.parent.parent?.parent.id==='tenants'&&d.ref.parent.parent?.id&&d.get('status')==='active'&&TENANT_ROLES.includes(d.get('role') as TenantRole));
   const tenantIds=[...new Set(active.map(d=>d.ref.parent.parent!.id))];
   const tenants=await Promise.all(tenantIds.map(id=>db.collection('tenants').doc(id).get()));
   const allowed=new Map(tenants.filter(t=>t.exists&&t.get('status')==='active').map(t=>[t.id,{id:t.id,name:String(t.get('name')??''),type:String(t.get('type')??'')} ]));
