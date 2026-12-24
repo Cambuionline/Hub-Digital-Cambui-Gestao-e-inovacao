@@ -1,0 +1,29 @@
+name: Firebase Firestore indexes (manual approval)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_project:
+        description: 'Type hub-digital-cambui to confirm the target Firebase project'
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  deploy-indexes:
+    if: github.ref == 'refs/heads/feat/admin-security-phase2' && inputs.confirm_project == 'hub-digital-cambui'
+    runs-on: ubuntu-latest
+    environment: firebase-indexes-approval
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate with Google Cloud using Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: hub-digital-cambui
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@14
+      - name: Deploy indexes only (never rules or application data)
+        run: firebase deploy --only firestore:indexes --project hub-digital-cambui --non-interactive
