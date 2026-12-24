@@ -26,7 +26,7 @@ export async function POST(req:NextRequest){
  try{const p=await payload(req),tenantId=p.tenantId,role=p.role,email=typeof p.email==='string'?p.email.trim().toLowerCase():'';
  if(!validId(tenantId)||email.length>254||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))||!assignable.includes(role as TenantRole))return reply({error:'Dados inválidos'},400);
  const access=await requireTenantPermission(req,tenantId,'members.manage');if(!access||access.membership.role!=='owner')return reply({error:'Acesso negado'},403);
- const target=await adminAuth().getUserByEmail(email);const uid=target.uid;if(uid===access.actor.uid)return reply({error:'Não é possível convidar a própria conta'},400);
+ let target;try{target=await adminAuth().getUserByEmail(email)}catch(e){if(typeof e==='object'&&e!==null&&'code' in e&&e.code==='auth/user-not-found')return reply({error:'Não foi possível convidar: conta não cadastrada'},404);throw e}const uid=target.uid;if(uid===access.actor.uid)return reply({error:'Não é possível convidar a própria conta'},400);
  if(target.disabled||!target.emailVerified)return reply({error:'A conta de destino deve estar ativa e verificada'},409);
  const db=adminDb(),tenantRef=db.collection('tenants').doc(tenantId),memberRef=tenantRef.collection('members').doc(uid);
  const outcome=await db.runTransaction(async tx=>{const [tenant,owner,member]=await Promise.all([tx.get(tenantRef),tx.get(tenantRef.collection('members').doc(access.actor.uid)),tx.get(memberRef)]);
