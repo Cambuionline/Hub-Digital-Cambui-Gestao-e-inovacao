@@ -1,0 +1,44 @@
+name: Audit Firestore indexes (read-only)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_project:
+        description: 'Type hub-digital-cambui to confirm read-only audit target'
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  audit-indexes:
+    if: github.ref == 'refs/heads/feat/admin-security-phase2' && inputs.confirm_project == 'hub-digital-cambui'
+    runs-on: ubuntu-latest
+    environment: firebase-indexes-approval
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify local index declaration
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cfg=json.loads(Path('firebase.json').read_text())
+          assert cfg['firestore']['indexes']=='firestore.indexes.json'
+          data=json.loads(Path('firestore.indexes.json').read_text())
+          assert isinstance(data.get('indexes'),list) and isinstance(data.get('fieldOverrides'),list)
+          assert any(x.get('collectionGroup')=='members' and x.get('fieldPath')=='uid' and any(y.get('queryScope')=='COLLECTION_GROUP' for y in x.get('indexes',[])) for x in data['fieldOverrides'])
+          print('LOCAL_INDEX_DECLARATION_OK; no changes applied')
+          PY
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: hub-digital-cambui
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Read remote index inventory (no changes)
+        run: |
+          set -euo pipefail
+          test "$(gcloud config get-value project)" = 'hub-digital-cambui'
+          gcloud firestore indexes composite list --database='(default)' --format='table(name,state)' 
+          gcloud firestore indexes fields list --database='(default)' --format='table(name)' 
+          echo 'REMOTE_INDEX_INVENTORY_OK; read-only audit complete'
