@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {onAuthStateChanged,type User} from 'firebase/auth';
 import {createFirebaseClient} from '@/lib/firebase';
 import MemberNavigation from '@/components/member-navigation';
+import TenantMemberManagement from '@/components/tenant-member-management';
 type Organization={id:string;name:string;role:string};
 export default function MembersPage(){
  const {id}=useParams<{id:string}>();
@@ -41,5 +42,5 @@ export default function MembersPage(){
  }
  return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:760,margin:'36px auto'}}><MemberNavigation/><h1>Convidar membro</h1>
  {org&&<><p>Organização — {org.name}</p><p>O convite concede acesso básico após a aceitação pela pessoa convidada.</p><form onSubmit={e=>void invite(e)} style={{display:'grid',gap:14}}><label>E-mail do convidado<input type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} style={{display:'block',width:'100%',padding:12}}/></label><p>Função — Membro</p><button type="submit" className="button" disabled={busy}>{busy?'Criando...':'Criar convite'}</button></form></>}
- {!user&&<p><Link href="/login">Entrar</Link></p>}<p role="status">{message}</p><p><Link href="/organizacoes">Voltar a Minhas organizações</Link></p></section></main>;
+ {!user&&<p><Link href="/login">Entrar</Link></p>}<p role="status">{message}</p>{org&&user&&<TenantMemberManagement tenantId={org.id} user={user}/>}<p><Link href="/organizacoes">Voltar a Minhas organizações</Link></p></section></main>;
 }
