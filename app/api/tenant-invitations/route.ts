@@ -23,11 +23,11 @@ export async function GET(req:NextRequest){
 
 /** Invite an existing verified account only; never grant access without acceptance. */
 export async function POST(req:NextRequest){
- try{const p=await payload(req),tenantId=p.tenantId,uid=p.uid,role=p.role;
- if(!validId(tenantId)||!validId(uid)||!assignable.includes(role as TenantRole))return reply({error:'Dados inválidos'},400);
+ try{const p=await payload(req),tenantId=p.tenantId,role=p.role,email=typeof p.email==='string'?p.email.trim().toLowerCase():'';
+ if(!validId(tenantId)||email.length>254||!(/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))||!assignable.includes(role as TenantRole))return reply({error:'Dados inválidos'},400);
  const access=await requireTenantPermission(req,tenantId,'members.manage');if(!access||access.membership.role!=='owner')return reply({error:'Acesso negado'},403);
- if(uid===access.actor.uid)return reply({error:'Não é possível convidar a própria conta'},400);
- const target=await adminAuth().getUser(uid);if(target.disabled||!target.emailVerified)return reply({error:'A conta de destino deve estar ativa e verificada'},409);
+ const target=await adminAuth().getUserByEmail(email);const uid=target.uid;if(uid===access.actor.uid)return reply({error:'Não é possível convidar a própria conta'},400);
+ if(target.disabled||!target.emailVerified)return reply({error:'A conta de destino deve estar ativa e verificada'},409);
  const db=adminDb(),tenantRef=db.collection('tenants').doc(tenantId),memberRef=tenantRef.collection('members').doc(uid);
  const outcome=await db.runTransaction(async tx=>{const [tenant,owner,member]=await Promise.all([tx.get(tenantRef),tx.get(tenantRef.collection('members').doc(access.actor.uid)),tx.get(memberRef)]);
  if(!tenant.exists||tenant.get('status')!=='active'||tenant.get('ownerUid')!==access.actor.uid||!owner.exists||owner.get('status')!=='active'||owner.get('role')!=='owner')return 'DENIED';
@@ -35,7 +35,7 @@ export async function POST(req:NextRequest){
  tx.create(memberRef,{uid,tenantId,role,status:'invited',invitedBy:access.actor.uid,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
  tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:access.actor.uid,action:'member.invited',targetUid:uid,role,createdAt:FieldValue.serverTimestamp()});return 'OK';});
  return outcome==='OK'?reply({ok:true,status:'invited'},201):reply({error:outcome==='EXISTS'?'Já existe vínculo para esta conta':'Acesso negado'},outcome==='EXISTS'?409:403);
- }catch(e){if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);if(e instanceof Error&&e.message==='TOO_LARGE')return reply({error:'Dados excedem limite'},413);console.error('invite failed',e);return reply({error:'Não foi possível criar convite; confirme o UID da conta'},503)}}
+ }catch(e){if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);if(e instanceof Error&&e.message==='TOO_LARGE')return reply({error:'Dados excedem limite'},413);console.error('invite failed',e);return reply({error:'Não foi possível criar convite; confirme se o e-mail possui uma conta ativa'},503)}}
 /** Acceptance is authenticated as the invited user; no client role selection. */
 export async function PATCH(req:NextRequest){
  try{const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação obrigatória'},401);
