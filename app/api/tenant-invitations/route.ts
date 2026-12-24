@@ -1,0 +1,38 @@
+import {NextRequest,NextResponse} from 'next/server';
+import {FieldValue} from 'firebase-admin/firestore';
+import {adminAuth} from '@/lib/firebase-admin';
+import {adminDb} from '@/lib/firestore-admin';
+import {requireTenantPermission} from '@/lib/tenant-guard';
+import {requireMember} from '@/lib/member-guard';
+import {TENANT_ROLES,type TenantRole} from '@/lib/tenant-permissions';
+export const runtime='nodejs';
+const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const validId=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(x);
+const assignable:readonly TenantRole[]=TENANT_ROLES.filter(r=>r!=='owner');
+async function payload(req:NextRequest){const raw=await req.text();if(raw.length>700)throw Error('TOO_LARGE');return JSON.parse(raw) as Record<string,unknown>}
+/** Invite an existing verified account only; never grant access without acceptance. */
+export async function POST(req:NextRequest){
+ try{const p=await payload(req),tenantId=p.tenantId,uid=p.uid,role=p.role;
+ if(!validId(tenantId)||!validId(uid)||!assignable.includes(role as TenantRole))return reply({error:'Dados inválidos'},400);
+ const access=await requireTenantPermission(req,tenantId,'members.manage');if(!access||access.membership.role!=='owner')return reply({error:'Acesso negado'},403);
+ if(uid===access.actor.uid)return reply({error:'Não é possível convidar a própria conta'},400);
+ const target=await adminAuth().getUser(uid);if(target.disabled||!target.emailVerified)return reply({error:'A conta de destino deve estar ativa e verificada'},409);
+ const db=adminDb(),tenantRef=db.collection('tenants').doc(tenantId),memberRef=tenantRef.collection('members').doc(uid);
+ const outcome=await db.runTransaction(async tx=>{const [tenant,owner,member]=await Promise.all([tx.get(tenantRef),tx.get(tenantRef.collection('members').doc(access.actor.uid)),tx.get(memberRef)]);
+ if(!tenant.exists||tenant.get('status')!=='active'||tenant.get('ownerUid')!==access.actor.uid||!owner.exists||owner.get('status')!=='active'||owner.get('role')!=='owner')return 'DENIED';
+ if(member.exists)return 'EXISTS';
+ tx.create(memberRef,{uid,tenantId,role,status:'invited',invitedBy:access.actor.uid,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+ tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:access.actor.uid,action:'member.invited',targetUid:uid,role,createdAt:FieldValue.serverTimestamp()});return 'OK';});
+ return outcome==='OK'?reply({ok:true,status:'invited'},201):reply({error:outcome==='EXISTS'?'Já existe vínculo para esta conta':'Acesso negado'},outcome==='EXISTS'?409:403);
+ }catch(e){if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);if(e instanceof Error&&e.message==='TOO_LARGE')return reply({error:'Dados excedem limite'},413);console.error('invite failed',e);return reply({error:'Não foi possível criar convite; confirme o UID da conta'},503)}}
+/** Acceptance is authenticated as the invited user; no client role selection. */
+export async function PATCH(req:NextRequest){
+ try{const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação obrigatória'},401);
+ const p=await payload(req),tenantId=p.tenantId;if(!validId(tenantId))return reply({error:'Organização inválida'},400);
+ const db=adminDb(),tenantRef=db.collection('tenants').doc(tenantId),memberRef=tenantRef.collection('members').doc(actor.uid);
+ const outcome=await db.runTransaction(async tx=>{const [tenant,member]=await Promise.all([tx.get(tenantRef),tx.get(memberRef)]);
+ if(!tenant.exists||tenant.get('status')!=='active'||!member.exists||member.get('uid')!==actor.uid||member.get('tenantId')!==tenantId||member.get('status')!=='invited'||member.get('role')==='owner')return 'DENIED';
+ tx.update(memberRef,{status:'active',acceptedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+ tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:actor.uid,action:'member.invitation_accepted',targetUid:actor.uid,createdAt:FieldValue.serverTimestamp()});return 'OK';});
+ return outcome==='OK'?reply({ok:true,status:'active'}):reply({error:'Convite inexistente ou indisponível'},403);
+ }catch(e){if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);if(e instanceof Error&&e.message==='TOO_LARGE')return reply({error:'Dados excedem limite'},413);console.error('accept invite failed',e);return reply({error:'Falha ao aceitar convite'},503)}}
