@@ -1,6 +1,8 @@
 import {cert,initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
-const expected='admcambuionline@gmail.com';
+const allowed=['admcambuionline@gmail.com','coordenacaocambuionline@gmail.com'];
+const expected=process.env.CONFIRM_INITIAL_ADMIN;
+if(!allowed.includes(expected))throw Error('E-mail fora da lista de administradores aprovados');
 if(process.env.CONFIRM_INITIAL_ADMIN!==expected)throw Error('Defina CONFIRM_INITIAL_ADMIN com o e-mail aprovado');
 const {FIREBASE_ADMIN_PROJECT_ID:projectId,FIREBASE_ADMIN_CLIENT_EMAIL:clientEmail,FIREBASE_ADMIN_PRIVATE_KEY:key}=process.env;
 if(!projectId||!clientEmail||!key)throw Error('Credenciais Firebase Admin ausentes');
