@@ -47,3 +47,16 @@ export async function PATCH(req:NextRequest){
  tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:actor.uid,action:'member.invitation_accepted',targetUid:actor.uid,createdAt:FieldValue.serverTimestamp()});return 'OK';});
  return outcome==='OK'?reply({ok:true,status:'active'}):reply({error:'Convite inexistente ou indisponível'},403);
  }catch(e){if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);if(e instanceof Error&&e.message==='TOO_LARGE')return reply({error:'Dados excedem limite'},413);console.error('accept invite failed',e);return reply({error:'Falha ao aceitar convite'},503)}}
+
+/** Owner may cancel an unaccepted invitation; never delete an active member here. */
+export async function DELETE(req:NextRequest){
+ try{const p=await payload(req),tenantId=p.tenantId,uid=p.uid;
+ if(!validId(tenantId)||!validId(uid))return reply({error:'Dados inválidos'},400);
+ const access=await requireTenantPermission(req,tenantId,'members.manage');if(!access||access.membership.role!=='owner')return reply({error:'Acesso negado'},403);
+ const db=adminDb(),tenantRef=db.collection('tenants').doc(tenantId),memberRef=tenantRef.collection('members').doc(uid);
+ const outcome=await db.runTransaction(async tx=>{const [tenant,owner,member]=await Promise.all([tx.get(tenantRef),tx.get(tenantRef.collection('members').doc(access.actor.uid)),tx.get(memberRef)]);
+ if(!tenant.exists||tenant.get('status')!=='active'||tenant.get('ownerUid')!==access.actor.uid||!owner.exists||owner.get('status')!=='active'||owner.get('role')!=='owner')return 'DENIED';
+ if(!member.exists||member.get('status')!=='invited'||member.get('uid')!==uid||member.get('tenantId')!==tenantId)return 'MISSING';
+ tx.delete(memberRef);tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:access.actor.uid,action:'member.invitation_cancelled',targetUid:uid,createdAt:FieldValue.serverTimestamp()});return 'OK';});
+ return outcome==='OK'?reply({ok:true}):reply({error:outcome==='MISSING'?'Convite pendente não encontrado':'Acesso negado'},outcome==='MISSING'?404:403);
+ }catch(e){if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);if(e instanceof Error&&e.message==='TOO_LARGE')return reply({error:'Dados excedem limite'},413);console.error('cancel invite failed',e);return reply({error:'Falha ao cancelar convite'},503)}}
