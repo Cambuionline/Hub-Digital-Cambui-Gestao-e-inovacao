@@ -25,7 +25,7 @@ export async function PATCH(req:NextRequest){
  const db=adminDb(),ref=db.collection('tenants').doc(tenantId).collection('members').doc(uid);
  const outcome=await db.runTransaction(async tx=>{const [tenant,member,actorMember]=await Promise.all([tx.get(db.collection('tenants').doc(tenantId)),tx.get(ref),tx.get(db.collection('tenants').doc(tenantId).collection('members').doc(access.actor.uid))]);
  if(!tenant.exists||tenant.get('status')!=='active'||tenant.get('ownerUid')!==access.actor.uid||!actorMember.exists||actorMember.get('status')!=='active'||actorMember.get('role')!=='owner')return 'DENIED';
- if(!member.exists)return 'MISSING';if(member.get('role')==='owner'||member.get('status')==='revoked')return 'DENIED';
+ if(!member.exists)return 'MISSING';if(member.get('role')==='owner'||member.get('status')==='revoked'||member.get('status')==='invited')return 'DENIED';
  tx.update(ref,{role,status,permissionsOverrides:FieldValue.delete(),updatedAt:FieldValue.serverTimestamp(),updatedBy:access.actor.uid});
  tx.create(db.collection('tenants').doc(tenantId).collection('auditLogs').doc(),{actorUid:access.actor.uid,action:'member.updated',targetUid:uid,previousRole:member.get('role'),previousStatus:member.get('status'),role,status,createdAt:FieldValue.serverTimestamp()});return 'OK';});
  if(outcome!=='OK')return reply({error:outcome==='MISSING'?'Membro não encontrado':'Operação não permitida'},outcome==='MISSING'?404:403);
