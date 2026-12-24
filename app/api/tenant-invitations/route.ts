@@ -10,6 +10,17 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(x);
 const assignable:readonly TenantRole[]=TENANT_ROLES.filter(r=>r!=='owner');
 async function payload(req:NextRequest){const raw=await req.text();if(raw.length>700)throw Error('TOO_LARGE');return JSON.parse(raw) as Record<string,unknown>}
+/** Pending invitations for the authenticated recipient only. */
+export async function GET(req:NextRequest){
+ try{const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação obrigatória'},401);
+ const db=adminDb();const snap=await db.collectionGroup('members').where('uid','==',actor.uid).limit(101).get();
+ if(snap.size>100)return reply({error:'Limite de vínculos excedido'},409);
+ const invited=snap.docs.filter(d=>d.ref.parent.parent?.parent.id==='tenants'&&d.ref.id===actor.uid&&d.get('status')==='invited'&&d.get('uid')===actor.uid);
+ const tenantIds=[...new Set(invited.map(d=>d.ref.parent.parent!.id))];const tenants=await Promise.all(tenantIds.map(id=>db.collection('tenants').doc(id).get()));
+ const active=new Map(tenants.filter(t=>t.exists&&t.get('status')==='active').map(t=>[t.id,String(t.get('name')??t.id)]));
+ return reply({invitations:invited.flatMap(d=>{const tenantId=d.ref.parent.parent!.id;const name=active.get(tenantId);return name?[{tenantId,organizationName:name,role:d.get('role')}]:[]})});
+ }catch(e){console.error('invitation listing failed',e);return reply({error:'Não foi possível consultar convites'},503)}}
+
 /** Invite an existing verified account only; never grant access without acceptance. */
 export async function POST(req:NextRequest){
  try{const p=await payload(req),tenantId=p.tenantId,uid=p.uid,role=p.role;
