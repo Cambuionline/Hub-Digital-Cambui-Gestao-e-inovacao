@@ -22,7 +22,8 @@ def index_key(item, group=None):
 
 
 def field_key(item):
-    return item.get("queryScope"), item.get("order"), item.get("arrayConfig")
+    field = (item.get("fields") or [item])[0]
+    return item.get("queryScope"), field.get("order"), field.get("arrayConfig")
 
 
 def compare(local, indexes, fields):
