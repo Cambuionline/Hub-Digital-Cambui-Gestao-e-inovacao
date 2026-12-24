@@ -1,0 +1,30 @@
+name: Verify Google Cloud federation (no deployment)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_project:
+        description: 'Type hub-digital-cambui to confirm authentication target'
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  verify-federation:
+    if: github.ref == 'refs/heads/feat/admin-security-phase2' && inputs.confirm_project == 'hub-digital-cambui'
+    runs-on: ubuntu-latest
+    environment: firebase-indexes-approval
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate using short-lived OIDC credentials
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: hub-digital-cambui
+      - name: Verify authenticated service account without deployment
+        run: |
+          set -euo pipefail
+          gcloud auth list --filter='status:ACTIVE' --format='value(account)' | grep -Fx 'id-firebase-indexes-deployer@hub-digital-cambui.iam.gserviceaccount.com'
+          test "$(gcloud config get-value project)" = 'hub-digital-cambui'
+          echo 'FEDERATION_AUTH_OK: project and service-account identity verified; no Firebase deployment performed.'
