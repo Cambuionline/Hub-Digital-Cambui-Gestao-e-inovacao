@@ -1,0 +1,13 @@
+import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {canAccessTenantResource,type Membership} from '../../lib/tenant-permissions';
+const member=(tenantId='tenantA',role:Membership['role']='manager',status:Membership['status']='active'):Membership=>({uid:'userA',tenantId,role,status});
+test('deny cross-tenant resource even when member has permission',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'activities.manage',membership:member(),resource:{tenantId:'tenantB'}}),false));
+test('deny wrong tenant membership',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantB',permission:'activities.manage',membership:member()}),false));
+test('deny different identity',()=>assert.equal(canAccessTenantResource({actorUid:'userB',tenantId:'tenantA',permission:'activities.manage',membership:member()}),false));
+test('deny revoked and suspended membership',()=>{for(const status of ['revoked','suspended','invited'] as const)assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'activities.manage',membership:member('tenantA','manager',status)}),false)});
+test('deny finance access to manager',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'finance.read',membership:member()}),false));
+test('allow finance role only its own tenant',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'finance.read',membership:member('tenantA','finance'),resource:{tenantId:'tenantA'}}),true));
+test('explicit deny override wins',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'activities.manage',membership:{...member(),permissionsOverrides:{'activities.manage':false}}}),false));
+test('explicit allow override is scoped to tenant',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'finance.read',membership:{...member(),permissionsOverrides:{'finance.read':true}},resource:{tenantId:'tenantB'}}),false));
+test('deny missing membership and malformed tenant',()=>{assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'tenant.read',membership:null}),false);assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'../other',permission:'tenant.read',membership:member()}),false)});
