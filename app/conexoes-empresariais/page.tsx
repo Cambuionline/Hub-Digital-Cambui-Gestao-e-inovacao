@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {createFirebaseClient} from '@/lib/firebase';
 import MemberNavigation from '@/components/member-navigation';
 import TenantConnectionChat from '@/components/tenant-connection-chat';
+import ApprovedMembers from '@/components/approved-members';
 type Organization={id:string;name:string;role:string};
 type Connection={id:string;side:'source'|'target';status:string;otherTenantId:string;otherName:string};
 type DirectoryItem={id:string;name:string};
@@ -21,6 +22,7 @@ export default function Page(){
  const org=orgs.find(o=>o.id===tenant);
  return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:900,margin:'36px auto'}}><MemberNavigation/><h1>Conexões empresariais</h1><p role="status">{notice}</p>{!user&&<Link href="/login">Entrar</Link>}
  {orgs.length>0&&<label>Organização<select value={tenant} onChange={e=>setTenant(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
+ {user?.emailVerified&&<ApprovedMembers key={user.uid} user={user}/>}
  {user&&org&&<Connections key={JSON.stringify([user.uid,org.id])} user={user} org={org}/>}</section></main>;
 }
 function Connections({user,org}:{user:User;org:Organization}){
