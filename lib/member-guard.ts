@@ -2,8 +2,8 @@ import 'server-only';
 import {NextRequest} from 'next/server';
 import {adminAuth} from '@/lib/firebase-admin';
 import {isInvalidIdentity} from '@/lib/auth-errors';
-import {accountUsable} from '@/lib/account-guard';
-export type MemberDenial='missing-bearer'|'firebase-project-mismatch'|'invalid-identity'|'disabled-user'|'unverified-email'|'missing-email'|'restricted-profile';
+import {accountRestriction} from '@/lib/account-guard';
+export type MemberDenial='missing-bearer'|'firebase-project-mismatch'|'invalid-identity'|'disabled-user'|'unverified-email'|'missing-email'|'invalid-uid'|'profile-deleted'|'profile-disabled';
 export async function requireMember(req:NextRequest,onDenied?:(reason:MemberDenial)=>void){
  const deny=(reason:MemberDenial)=>{onDenied?.(reason);return null};
  const header=req.headers.get('authorization')??'';
@@ -14,7 +14,8 @@ export async function requireMember(req:NextRequest,onDenied?:(reason:MemberDeni
   if(user.disabled)return deny('disabled-user');
   if(!user.emailVerified)return deny('unverified-email');
   if(!user.email)return deny('missing-email');
-  if(!await accountUsable(user.uid))return deny('restricted-profile');
+  const restriction=await accountRestriction(user.uid);
+  if(restriction)return deny(restriction);
   return {uid:user.uid,email:user.email,authTime:token.auth_time};
  }catch(error){
   if(isInvalidIdentity(error)){

@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
-import {requireMember} from '@/lib/member-guard';
+import {requireMember,type MemberDenial} from '@/lib/member-guard';
 import {adminDb} from '@/lib/firestore-admin';
 import {validateProfile} from '@/lib/profile-validation';
 export const runtime='nodejs';
@@ -9,7 +9,13 @@ function reply(body:object,status=200){return NextResponse.json(body,{status,hea
 const identity=requireMember;
 export async function GET(req:NextRequest){
  let stage:'identity'|'profile-read'='identity';
- try{const user=await identity(req,reason=>console.warn('hub.profile.denied',{reason}));if(!user)return reply({error:'Autenticação e e-mail verificado são obrigatórios.'},401);
+ const diagnostic:{reason?:MemberDenial}={};
+ try{const user=await identity(req,reason=>{diagnostic.reason=reason;console.warn('hub.profile.denied',{reason})});
+ if(!user){
+  if(diagnostic.reason==='profile-disabled'||diagnostic.reason==='profile-deleted'||diagnostic.reason==='invalid-uid')
+   return reply({error:'Acesso ao perfil restrito.',code:diagnostic.reason},403);
+  return reply({error:'Autenticação e e-mail verificado são obrigatórios.'},401);
+ }
  stage='profile-read';
  const doc=await adminDb().collection('users').doc(user.uid).get();
  return reply({profile:doc.exists?doc.data():null});
