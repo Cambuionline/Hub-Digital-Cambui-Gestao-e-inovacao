@@ -1,0 +1,4 @@
+[
+  {"organizationId":"organization001","ownerUid":"owner1","ownerVerified":true,"ownerProfileApproved":true,"tenant":null,"ownerMembership":null},
+  {"organizationId":"organization002","ownerUid":"owner2","ownerVerified":false,"ownerProfileApproved":true,"tenant":null,"ownerMembership":null}
+]
