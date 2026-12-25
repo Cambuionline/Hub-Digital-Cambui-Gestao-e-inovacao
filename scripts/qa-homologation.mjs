@@ -1,6 +1,6 @@
 // Run only through Firebase emulators:exec with the demo project.
 import {generateKeyPairSync} from 'node:crypto';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore} from 'firebase-admin/firestore';
@@ -54,6 +54,6 @@ try{
  const code=await new Promise((resolve,reject)=>{tests.once('error',reject);tests.once('exit',resolve);});
  if(code!==0)process.exitCode=1;
 }finally{
- if(process.platform==='win32')spawn('taskkill.exe',['/PID',String(server.pid),'/T','/F'],{stdio:'ignore'});else server.kill('SIGTERM');
- await db.terminate();await deleteApp(app);
+ if(process.platform==='win32')spawnSync('taskkill.exe',['/PID',String(server.pid),'/T','/F'],{stdio:'ignore',timeout:15000});else server.kill('SIGTERM');
+ await Promise.race([(async()=>{await db.terminate();await deleteApp(app);})(),new Promise(resolve=>setTimeout(resolve,5000))]);
 }
