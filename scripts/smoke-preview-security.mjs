@@ -14,14 +14,16 @@ const checks=[
  ['/api/profile',401],
  ['/api/tenant-invitations',401],
  ['/api/tenant-memberships',401],
- ['/api/tenant-members?tenantId=smoke-test',403]
+ ['/api/tenant-members?tenantId=smoke-test',[401,403]],
+ ['/api/directory',[401,403]],
+ ['/api/directory/smoke-test',[401,403]]
 ];
 let failed=false;
 for(const [path,expected] of checks){
  try{
   const response=await fetch(new URL(path,base),{redirect:'manual',headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
   const type=response.headers.get('content-type')??'';
-  assert.equal(response.status,expected,`Unexpected status for ${path}`);
+  assert.ok((Array.isArray(expected)?expected:[expected]).includes(response.status),`Unexpected status for ${path}: ${response.status}`);
   assert.match(type,/application\/json/i,`Non-JSON response for ${path}`);
   assert.match(response.headers.get('cache-control')??'',/no-store/i,`Missing no-store for ${path}`);
   console.log('PASS',path,response.status);

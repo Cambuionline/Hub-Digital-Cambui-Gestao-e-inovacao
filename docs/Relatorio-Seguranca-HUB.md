@@ -27,6 +27,8 @@ Foram identificados acesso anônimo ao diretório e exposição de informações
 - Navegação autenticada e verificações automatizadas de acessibilidade passaram. A análise manual de acessibilidade permanece necessária.
 - A transmissão sintética LiveKit apresentou timeout em duas tentativas nesta revisão. A emissão de permissões limitadas passou. O transporte de mídia requer nova verificação na rede de homologação.
 
+- A regressão final passou em 21 testes, com um teste de transporte de vídeo omitido nessa rodada.
+
 ## Fase 4 — Operação e pendências
 
 - Confirmar, no ambiente de produção, regras efetivamente publicadas, configuração de autenticação forte, alertas, retenção de logs e política CSP antes de ampliar sua aplicação.
@@ -36,5 +38,7 @@ Foram identificados acesso anônimo ao diretório e exposição de informações
 - Solicitar avaliação independente periódica e definir escopo formal para testes externos. Não é possível garantir ausência de vulnerabilidades.
 
 ## Publicação
+
+O GitHub Actions concluiu a validação da branch e a prévia Vercel ficou pronta. A verificação HTTPS inicial confirmou três respostas de negação e encontrou uma divergência entre 401 e 403 no teste de membros. O teste foi ajustado para aceitar ambas as negações. As verificações seguintes encontraram a autenticação SSO do Vercel, portanto o acesso direto ao diretório na prévia permanece sem confirmação. A proteção foi preservada.
 
 As alterações destinam-se à branch de desenvolvimento. A promoção para produção depende da validação da implantação e das pendências operacionais. Nenhuma porta de infraestrutura compartilhada foi fechada automaticamente.
