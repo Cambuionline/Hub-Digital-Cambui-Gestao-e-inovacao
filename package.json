@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:preview-security": "node scripts/smoke-preview-security.mjs",
-    "test": "node --experimental-strip-types --test tests/publication-dates.test.ts tests/security/tenant-permissions.test.ts tests/tenant-provisioning.test.ts tests/tenant-activity.test.ts tests/tenant-audit.test.ts tests/tenant-reconciliation.test.ts tests/auth-errors.test.ts tests/business-date.test.ts tests/tenant-enrollment.test.ts tests/tenant-chat.test.ts tests/security/tenant-isolation-matrix.test.ts"
+    "test": "node --experimental-strip-types --test tests/publication-dates.test.ts tests/security/tenant-permissions.test.ts tests/tenant-provisioning.test.ts tests/tenant-activity.test.ts tests/tenant-audit.test.ts tests/tenant-reconciliation.test.ts tests/auth-errors.test.ts tests/business-date.test.ts tests/tenant-enrollment.test.ts tests/tenant-chat.test.ts tests/security/tenant-isolation-matrix.test.ts tests/tenant-room-scheduling.test.ts"
   },
   "dependencies": {
     "firebase": "^11.10.0",

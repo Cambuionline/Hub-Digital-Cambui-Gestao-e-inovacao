@@ -72,12 +72,17 @@ export async function PATCH(req:NextRequest){
    const doc=await tx.get(ref);if(!doc.exists||doc.get('tenantId')!==tenantId)return 'MISSING';
    const current=doc.get('status'),next=action==='publish'?'published':'cancelled';
    if(action==='edit'?current!=='draft':!canTransitionActivity(current,next))return 'CONFLICT';
+   if(action==='cancel'&&current==='published'){
+    const future=await tx.get(ref.collection('sessions').where('endMs','>',Date.now()).limit(101));
+    if(future.size>100||future.docs.some(s=>s.get('status')==='scheduled'))return 'SESSIONS';
+   }
    tx.update(ref,{...(action==='edit'?validation!.fields:{status:next}),updatedBy:actor.uid,updatedAt:FieldValue.serverTimestamp()});
    tx.create(tenant.collection('auditLogs').doc(),{actorUid:actor.uid,action:'activity.'+action,resourceId:id,createdAt:FieldValue.serverTimestamp()});
    return 'OK';
   });
   if(result==='DENIED')return reply({error:'Acesso negado'},403);
   if(result==='MISSING')return reply({error:'Atividade não encontrada'},404);
+  if(result==='SESSIONS')return reply({error:'Cancele as reservas futuras ou aguarde o término da sessão em andamento'},409);
   if(result==='CONFLICT')return reply({error:'Transição de estado não permitida'},409);
   return reply({ok:true});
  }catch{return reply({error:'Não foi possível atualizar a atividade'},503);}
