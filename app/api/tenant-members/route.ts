@@ -1,5 +1,5 @@
 import {NextRequest,NextResponse} from 'next/server';
-import {FieldValue} from 'firebase-admin/firestore';
+import {FieldPath,FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireTenantPermission} from '@/lib/tenant-guard';
 import {TENANT_ROLES,canAccessTenantResource,type Membership,type TenantRole} from '@/lib/tenant-permissions';
@@ -11,8 +11,12 @@ const roles:readonly TenantRole[]=TENANT_ROLES.filter(r=>r!=='owner');
 export async function GET(req:NextRequest){
  try{const tenantId=req.nextUrl.searchParams.get('tenantId');if(!validId(tenantId))return reply({error:'Organização inválida'},400);
  const access=await requireTenantPermission(req,tenantId,'members.read');if(!access)return reply({error:'Acesso negado'},403);
- const snap=await adminDb().collection('tenants').doc(tenantId).collection('members').limit(101).get();if(snap.size>100)return reply({error:'Listagem excede limite de 100 membros; paginação pendente'},409);
- return reply({members:snap.docs.map(d=>({uid:d.id,role:d.get('role'),status:d.get('status')}))});
+ const cursor=req.nextUrl.searchParams.get('cursor');if(cursor!==null&&!validId(cursor))return reply({error:'Cursor inválido'},400);
+ const collection=adminDb().collection('tenants').doc(tenantId).collection('members');
+ let query=collection.orderBy(FieldPath.documentId()).limit(101);
+ if(cursor){const doc=await collection.doc(cursor).get();if(!doc.exists)return reply({error:'Cursor inválido'},400);query=query.startAfter(doc);}
+ const snap=await query.get(),page=snap.docs.slice(0,100);
+ return reply({members:page.filter(d=>d.get('uid')===d.id&&d.get('tenantId')===tenantId).map(d=>({uid:d.id,role:d.get('role'),status:d.get('status')})),nextCursor:snap.size>100?page[page.length-1].id:null});
  }catch(e){console.error('tenant member listing failed',e);return reply({error:'Consulta indisponível'},503)}}
 /** Role/status changes require owner. No new members, owner transfer or elevation. */
 export async function PATCH(req:NextRequest){

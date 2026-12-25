@@ -9,14 +9,15 @@ const labels:Record<TenantRole,string>={owner:'Proprietário',coordinator:'Coord
 const statuses:Record<Member['status'],string>={active:'Ativo',suspended:'Suspenso',revoked:'Revogado',invited:'Convite pendente'};
 
 export default function TenantMemberManagement({tenantId,user}:{tenantId:string;user:User}){
- const [members,setMembers]=useState<Member[]>([]),[drafts,setDrafts]=useState<Record<string,TenantRole>>({}),[message,setMessage]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
- const load=useCallback(async()=>{
+ const [members,setMembers]=useState<Member[]>([]),[drafts,setDrafts]=useState<Record<string,TenantRole>>({}),[message,setMessage]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[cursor,setCursor]=useState<string|null>(null);
+ const load=useCallback(async(next?:string)=>{
   const token=await user.getIdToken();
-  const res=await fetch('/api/tenant-members?tenantId='+encodeURIComponent(tenantId),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
-  const data=await res.json() as {members?:Member[];error?:string};
+  const params=new URLSearchParams({tenantId});if(next)params.set('cursor',next);
+  const res=await fetch('/api/tenant-members?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+  const data=await res.json() as {members?:Member[];nextCursor?:string|null;error?:string};
   if(!res.ok)throw Error(data.error??'Falha ao consultar membros.');
   const list=data.members??[];
-  setMembers(list);setDrafts(Object.fromEntries(list.map(m=>[m.uid,m.role])));
+  setMembers(old=>next?[...old,...list]:list);setDrafts(old=>({...((next)?old:{}),...Object.fromEntries(list.map(m=>[m.uid,m.role]))}));setCursor(data.nextCursor??null);
  },[tenantId,user]);
  useEffect(()=>{let live=true;setLoading(true);void load().catch(e=>{if(live)setMessage(e instanceof Error?e.message:'Consulta indisponível.');}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[load]);
  async function change(m:Member,status:'active'|'suspended'|'revoked',role:TenantRole){
@@ -51,5 +52,7 @@ export default function TenantMemberManagement({tenantId,user}:{tenantId:string;
  <button type="button" disabled={busy} onClick={()=>void change(m,m.status==='active'?'suspended':'active',m.role)}>{m.status==='active'?'Suspender':'Reativar'}</button>
  <button type="button" disabled={busy} onClick={()=>void change(m,'revoked',m.role)}>Revogar acesso</button></>}
  {m.status==='invited'&&<button type="button" disabled={busy} onClick={()=>void cancel(m)}>Cancelar convite</button>}
- </article>)}</div>}</section>;
+ </article>)}</div>}
+ {cursor&&<button type="button" disabled={busy} onClick={()=>{setBusy(true);void load(cursor).catch(e=>setMessage(e instanceof Error?e.message:'Consulta indisponível.')).finally(()=>setBusy(false));}}>Carregar mais membros</button>}
+ </section>;
 }

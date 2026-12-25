@@ -1,10 +1,29 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {onAuthStateChanged} from 'firebase/auth';
+import {onAuthStateChanged,type User} from 'firebase/auth';
 import {createFirebaseClient} from '@/lib/firebase';
 import Link from 'next/link';
-export default function Convites(){const [pending,setPending]=useState<{tenantId:string;organizationName:string;role:string}[]>([]),[tenant,setTenant]=useState(''),[email,setEmail]=useState(''),[role,setRole]=useState('member'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
- useEffect(()=>{setTenant(window.sessionStorage.getItem('hub_active_tenant')??'');const {auth}=createFirebaseClient();return onAuthStateChanged(auth,async user=>{if(!user){setPending([]);setLoading(false);return;}setLoading(true);try{const token=await user.getIdToken();const res=await fetch('/api/tenant-invitations',{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(res.ok){const data=await res.json() as {invitations?:{tenantId:string;organizationName:string;role:string}[]};setPending(data.invitations??[]);}else{throw Error('Consulta indisponível');}}catch{setMessage('Não foi possível carregar convites pendentes.');}finally{setLoading(false)}})},[]);
- async function submit(action:'POST'|'PATCH'){setBusy(true);try{const user=createFirebaseClient().auth.currentUser;if(!user)throw Error('Faça login primeiro.');const token=await user.getIdToken();const res=await fetch('/api/tenant-invitations',{method:action,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(action==='POST'?{tenantId:tenant,email,role}:{tenantId:tenant})});const data=await res.json() as {error?:string;status?:string};if(!res.ok)throw Error(data.error??'Operação não concluída');setMessage(action==='POST'?'Convite criado para a conta verificada. O destinatário poderá encontrá-lo nesta página.':'Convite aceito. Atualize a seleção de organizações.');if(action==='PATCH')setPending(items=>items.filter(x=>x.tenantId!==tenant));}catch(e){setMessage(e instanceof Error?e.message:'Erro inesperado')}finally{setBusy(false)}}
- return <main className="admin-shell"><section className="admin-panel" style={{maxWidth:760,margin:'36px auto'}}><h1>Convites empresariais</h1><p>Convites por e-mail exigem uma conta Firebase já cadastrada, ativa e verificada. Nenhuma mensagem de e-mail é enviada nesta versão. O acesso só é concedido após o aceite pelo destinatário.</p><label>Identificador da organização<input value={tenant} onChange={e=>setTenant(e.target.value)} maxLength={150} style={{display:'block',padding:12,width:'100%'}}/></label><h2>Convidar membro</h2><label>E-mail da conta do destinatário<input type="email" value={email} onChange={e=>setEmail(e.target.value)} maxLength={254} style={{display:'block',padding:12,width:'100%'}}/></label><label>Cargo<select value={role} onChange={e=>setRole(e.target.value)} style={{display:'block',padding:12}}>{['coordinator','manager','finance','marketing','sales','support','member'].map(x=><option key={x} value={x}>{x}</option>)}</select></label><p><button className="button" disabled={busy||!tenant||!email} onClick={()=>void submit('POST')}>Criar convite</button></p><h2>Meus convites pendentes</h2>{loading?<p>Consultando convites...</p>:pending.length===0?<p>Não há convites pendentes encontrados.</p>:pending.map(x=><p key={x.tenantId}><strong>{x.organizationName}</strong> — {x.role} <button type="button" disabled={busy} onClick={()=>setTenant(x.tenantId)}>Selecionar</button></p>)}<h2>Aceitar convite recebido</h2><p>Selecione um convite pendente acima para preencher automaticamente a organização, ou informe seu identificador.</p><button className="button" disabled={busy||!tenant} onClick={()=>void submit('PATCH')}>Aceitar meu convite</button><p role="status">{message}</p><p><Link href="/empresas">Voltar às organizações</Link></p></section></main>
+import MemberNavigation from '@/components/member-navigation';
+type Invitation={tenantId:string;organizationName:string;role:string};
+export default function Convites(){
+ const [user,setUser]=useState<User|null>(null),[pending,setPending]=useState<Invitation[]>([]),[message,setMessage]=useState('Consultando convites...'),[busy,setBusy]=useState(false);
+ useEffect(()=>{let live=true;const stop=onAuthStateChanged(createFirebaseClient().auth,async u=>{
+  if(!live)return;setUser(u);setPending([]);
+  if(!u||!u.emailVerified){setMessage('Entre com uma conta de e-mail verificado.');return;}
+  try{const token=await u.getIdToken();const res=await fetch('/api/tenant-invitations',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+   const data=await res.json() as {invitations?:Invitation[];error?:string};if(!res.ok)throw Error(data.error??'Consulta indisponível.');
+   if(live){const list=data.invitations??[];setPending(list);setMessage(list.length?'':'Nenhum convite pendente.');}
+  }catch(e){if(live)setMessage(e instanceof Error?e.message:'Consulta indisponível.');}
+ });return()=>{live=false;stop();};},[]);
+ async function accept(tenantId:string){if(!user||busy)return;setBusy(true);setMessage('');
+  try{const token=await user.getIdToken();const res=await fetch('/api/tenant-invitations',{method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({tenantId})});
+   const data=await res.json() as {error?:string};if(!res.ok)throw Error(data.error??'Falha ao aceitar convite.');
+   setPending(list=>list.filter(i=>i.tenantId!==tenantId));setMessage('Convite aceito. A organização está disponível no contexto empresarial.');
+  }catch(e){setMessage(e instanceof Error?e.message:'Falha ao aceitar convite.');}finally{setBusy(false);}
+ }
+ return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:760,margin:'36px auto'}}><MemberNavigation/><h1>Convites recebidos</h1>
+ <p role="status">{message}</p>{!user&&<Link href="/login">Entrar</Link>}
+ <div className="review-list">{pending.map(i=><article key={i.tenantId} className="review-item"><strong>{i.organizationName}</strong><span>Função: {i.role}</span><button disabled={busy} onClick={()=>void accept(i.tenantId)}>Aceitar convite</button></article>)}</div>
+ <p><Link href="/empresas">Contexto empresarial</Link> · <Link href="/organizacoes">Minhas organizações</Link></p>
+ </section></main>;
 }
