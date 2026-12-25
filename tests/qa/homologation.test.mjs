@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,setDoc} from 'firebase/firestore';
 import {TokenVerifier} from 'livekit-server-sdk';
-import {chromium} from '@playwright/test';
+import {chromium,expect} from '@playwright/test';
+import {appendFileSync} from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import {fileURLToPath} from 'node:url';
 import {sendResendMessage} from '../../lib/resend-provider.ts';
@@ -59,6 +60,56 @@ test('organization directory profile and messaging require approved connection',
  assert.equal((await api('member2','messages?connectionId='+id)).status,403);
 });
 
+test('member network and directory browser navigation', {timeout:300000,skip:process.env.HUB_QA_UI!=='true'},async()=>{
+ const progress=step=>{if(process.env.HUB_QA_PROGRESS)appendFileSync(process.env.HUB_QA_PROGRESS,step+'\n');};
+ progress('launch');
+ const browser=await chromium.launch({headless:true,timeout:30000,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
+ progress('launched');
+ async function login(uid){
+  progress('context '+uid);
+  const context=await browser.newContext(),page=await context.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.message.slice(0,250)));
+  page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('request failed '+u.origin+u.pathname+' '+r.failure()?.errorText);});
+  page.on('response',r=>{const u=new URL(r.url());if(u.port==='19099'||u.hostname.includes('googleapis'))errors.push('response '+r.status()+' '+u.origin+u.pathname);});
+  page.setDefaultTimeout(60000);
+  progress('navigate '+uid);
+  await page.goto(base+'/login',{waitUntil:'commit',timeout:30000});
+  progress('committed '+uid);
+  await expect(page.getByRole('button',{name:'Entrar',exact:true})).toBeEnabled({timeout:60000});
+  progress('hydrated '+uid);
+  await page.getByLabel('E-mail').fill(uid.toLowerCase()+'@example.invalid');
+  await page.getByLabel('Senha').fill('Synthetic-QA-Password-2026!');
+  progress('filled '+uid);
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  progress('submitted '+uid);
+  try{await page.waitForURL('**/perfil',{timeout:30000,waitUntil:'commit'});}
+  catch(e){throw Error('Login visual: '+new URL(page.url()).pathname+' | '+(await page.getByRole('status').allTextContents()).join(' ')+' | button enabled '+await page.getByRole('button',{name:'Entrar',exact:true}).isEnabled()+' | '+errors.join('; '),{cause:e});}
+  progress('logged '+uid);return page;
+ }
+ try{
+  const a=await login('member3');
+  await a.getByRole('link',{name:/Conexões empresariais/}).click();
+  await a.getByRole('heading',{name:'Membros do HUB'}).waitFor();
+  await a.getByLabel('Buscar membro').fill('member4');
+  await a.getByRole('button',{name:'Ver opções'}).click();
+  await a.getByRole('button',{name:'Solicitar conexão'}).click();
+  await a.getByText('Aguardando aceite.').waitFor();
+  progress('requested');
+  const b=await login('member4');
+  await b.getByRole('link',{name:/Conexões empresariais/}).click();
+  await b.getByRole('button',{name:'Abrir conexão'}).click();
+  await b.getByRole('button',{name:'Aceitar conexão'}).click();
+  await b.getByLabel('Mensagem',{exact:true}).fill('Mensagem visual sintética');
+  await b.getByRole('button',{name:'Enviar mensagem'}).click();
+  await b.getByText('Mensagem visual sintética').waitFor();
+  progress('message sent');
+  await a.getByRole('link',{name:/Diretório de organizações/}).click();
+  await a.getByRole('link',{name:'tenantB1234567890123',exact:true}).click();
+  await a.getByRole('heading',{name:'Sobre a organização'}).waitFor();
+  await a.getByRole('button',{name:'Solicitar conexão para enviar mensagem'}).waitFor();
+  progress('directory verified');
+ }finally{progress('closing');await Promise.race([browser.close(),new Promise(resolve=>setTimeout(resolve,5000))]);progress('closed');}
+});
 test('authenticated concurrent enrollment respects capacity and tenant boundaries',async()=>{
  const results=await Promise.all(Array.from({length:8},(_,i)=>api('member'+i,'tenant-enrollments','POST',{tenantId:'tenantA1234567890123',activityId:'activityA'})));
  assert.ok(results.every(r=>r.status===201),JSON.stringify(results));
