@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
+
 import {useEffect,useState,useCallback,useRef} from 'react';
 import {onAuthStateChanged,type User} from 'firebase/auth';
 import Link from 'next/link';
@@ -73,7 +75,7 @@ export default function TenantActivities(){
    const data=await res.json() as {error?:string;status?:string};if(!res.ok)throw Error(data.error??'Falha na inscrição.');await load();setMessage(data.status==='waitlisted'?'Inscrição na lista de espera.':cancel?'Inscrição cancelada.':'Inscrição confirmada.');
   }catch(e){setMessage(e instanceof Error?e.message:'Falha na inscrição.');}finally{setBusy(false);}}
  function edit(a:Activity){setEditing(a.id);setKind(a.kind);setTitle(a.title);setDescription(a.description);setStart(a.startDate??'');setEnd(a.endDate??'');setDeadline(a.deadline??'');setCapacity(a.capacity==null?'':String(a.capacity));}
- return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:900,margin:'36px auto'}}><MemberNavigation/><h1>Agenda empresarial</h1><p>Atividades privadas da organização selecionada.</p>
+ return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:900,margin:'36px auto'}}><MemberNavigation/><ManagedHeading page="atividades"/><p><ManagedCopy id="atividades.1"/></p>
  <p role="status">{message}</p>{!user&&<Link href="/login">Entrar</Link>}
  {orgs.length>0&&<label>Organização<select value={tenant} disabled={busy} onChange={e=>{setTenant(e.target.value);window.sessionStorage.setItem('hub_active_tenant',e.target.value);}}>{orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
  {manage&&<form onSubmit={e=>{e.preventDefault();void mutate(editing?'edit':'create');}} style={{display:'grid',gap:12,marginTop:24}}>
@@ -84,7 +86,7 @@ export default function TenantActivities(){
  {kind==='opportunity'?<label>Data limite<input type="date" required value={deadline} onChange={e=>setDeadline(e.target.value)}/></label>:<><label>Início<input type="date" required value={startDate} onChange={e=>setStart(e.target.value)}/></label><label>Encerramento<input type="date" required value={endDate} onChange={e=>setEnd(e.target.value)}/></label></>}
  {kind!=='opportunity'&&<label>Capacidade (vazio para ilimitada)<input type="number" min="1" max="10000" step="1" value={capacity} onChange={e=>setCapacity(e.target.value)}/></label>}
  <button className="button" disabled={busy} type="submit">{editing?'Salvar rascunho':'Criar rascunho'}</button>{editing&&<button type="button" onClick={reset}>Cancelar edição</button>}</form>}
- {tenant&&<><h2>Atividades</h2>{items.length===0?<p>Nenhuma atividade disponível.</p>:<div className="review-list">{items.map(a=><article key={a.id} className="review-item"><strong>{a.title}</strong><span>{labels[a.kind]} · {statusLabels[a.status]}</span><p>{a.description}</p><p>{a.deadline??[a.startDate,a.endDate].filter(Boolean).join(' até ')}</p>
+ {tenant&&<><h2><ManagedCopy id="atividades.2"/></h2>{items.length===0?<p><ManagedCopy id="atividades.3"/></p>:<div className="review-list">{items.map(a=><article key={a.id} className="review-item"><strong>{a.title}</strong><span>{labels[a.kind]} · {statusLabels[a.status]}</span><p>{a.description}</p><p>{a.deadline??[a.startDate,a.endDate].filter(Boolean).join(' até ')}</p>
  {manage&&a.status==='draft'&&<><button disabled={busy} onClick={()=>edit(a)}>Editar</button><button disabled={busy} onClick={()=>void mutate('publish',a.id)}>Publicar</button></>}
  {a.status==='published'&&a.kind!=='opportunity'&&<><p>Inscritos: {a.registeredCount} / {a.capacity??'ilimitado'} · Espera: {a.waitlistCount}</p>
  {enrollments[a.id]==='registered'||enrollments[a.id]==='waitlisted'?<><p>{enrollments[a.id]==='registered'?'Inscrição confirmada':'Na lista de espera'}</p><button disabled={busy} onClick={()=>void enroll(a.id,true)}>Cancelar inscrição</button></>:<button disabled={busy} onClick={()=>void enroll(a.id,false)}>Inscrever-se</button>}</>}

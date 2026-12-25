@@ -1,3 +1,4 @@
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {adminDb} from '@/lib/firestore-admin';
@@ -20,8 +21,8 @@ export default async function OrganizationProfile({params}:{params:Promise<{id:s
   <MemberNavigation/><p><Link href="/diretorio">Voltar ao diretório</Link></p>
   <span className="eyebrow dark">Perfil da organização</span>
   {logo&&<img src={logo} alt={'Logomarca de '+name} style={{width:140,height:110,objectFit:'contain'}}/>}
-  <h1>{name}</h1><p>{types[type]??type}</p>
-  <section><h2>Sobre a organização</h2><p style={{whiteSpace:'pre-wrap'}}>{description||'Descrição ainda não informada.'}</p></section>
+  <ManagedHeading page="organizacao-perfil" fallback={name}/><p>{types[type]??type}</p>
+  <section><h2><ManagedCopy id="organizacao-perfil.1"/></h2><p style={{whiteSpace:'pre-wrap'}}>{description||'Descrição ainda não informada.'}</p></section>
   <OrganizationContact organizationId={id}/>
  </div></main>;
 }

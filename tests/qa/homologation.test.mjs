@@ -5,6 +5,7 @@ import {doc,getDoc,setDoc} from 'firebase/firestore';
 import {TokenVerifier} from 'livekit-server-sdk';
 import {chromium,expect} from '@playwright/test';
 import {appendFileSync} from 'node:fs';
+import sharp from 'sharp';
 import AxeBuilder from '@axe-core/playwright';
 import {fileURLToPath} from 'node:url';
 import {sendResendMessage} from '../../lib/resend-provider.ts';
@@ -23,6 +24,30 @@ async function api(uid,path,method='GET',body){
  const response=await fetch(base+'/api/'+path,{method,headers:{Authorization:'Bearer '+await token(uid),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  return {status:response.status,body:await response.json()};
 }
+test('site settings require administrator and validate assets, revision and feature access',async()=>{
+ const initial=await api('adminQA','site-settings?admin=1');assert.equal(initial.status,200);
+ const settings=initial.body.settings;
+ assert.equal((await api('member0','site-settings?admin=1')).status,403);
+ assert.equal((await api('member0','site-settings','PUT',settings)).status,403);
+ assert.equal((await api('adminQA','site-settings','PUT',{...settings,primary:'url(invalid)'})).status,400);
+ const tokenAdmin=await token('adminQA'),png=await sharp({create:{width:320,height:180,channels:3,background:'#123456'}}).png().toBuffer();
+ const form=new FormData();form.set('kind','banner');form.set('file',new Blob([png],{type:'image/png'}),'banner.png');
+ const upload=await fetch(base+'/api/site-assets',{method:'POST',headers:{Authorization:'Bearer '+tokenAdmin},body:form});
+ assert.equal(upload.status,201);const asset=await upload.json();assert.equal(asset.width,1600);assert.equal(asset.height,480);
+ assert.equal((await fetch(base+'/api/site-assets/'+asset.id)).status,404);
+ let revision=settings.revision;
+ try{
+  const update={...settings,features:{...settings.features,memberNetwork:false},pages:{...settings.pages,home:{title:'',intro:'',imageId:asset.id}}};
+  const published=await api('adminQA','site-settings','PUT',update);assert.equal(published.status,200);revision=published.body.settings.revision;
+  assert.equal((await api('adminQA','site-settings','PUT',update)).status,409);
+  const disabled=await api('member0','member-directory');assert.equal(disabled.status,503);assert.equal(disabled.body.error,'Módulo temporariamente indisponível.');
+  const image=await fetch(base+'/api/site-assets/'+asset.id);assert.equal(image.status,200);
+  const metadata=await sharp(Buffer.from(await image.arrayBuffer())).metadata();assert.equal(metadata.width,1600);assert.equal(metadata.height,480);
+ }finally{
+  const restore=await api('adminQA','site-settings','PUT',{...settings,revision});assert.equal(restore.status,200);
+ }
+});
+
 test('member network enforces consent, contact sharing and administrator scope',async()=>{
  const a='member0',b='member1',outsider='member2';
  assert.equal((await api(b,'member-network','PATCH',{bio:'Apresentação sintética',contact:'Contato profissional de teste',shareEmail:false})).status,200);

@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading} from '@/components/site-presentation';
+
 import {useEffect,useState} from 'react';
 import {onAuthStateChanged,type User} from 'firebase/auth';
 import {createFirebaseClient} from '@/lib/firebase';
@@ -21,7 +23,7 @@ export default function Convites(){
    setPending(list=>list.filter(i=>i.tenantId!==tenantId));setMessage('Convite aceito. A organização está disponível no contexto empresarial.');
   }catch(e){setMessage(e instanceof Error?e.message:'Falha ao aceitar convite.');}finally{setBusy(false);}
  }
- return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:760,margin:'36px auto'}}><MemberNavigation/><h1>Convites recebidos</h1>
+ return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:760,margin:'36px auto'}}><MemberNavigation/><ManagedHeading page="convites"/>
  <p role="status">{message}</p>{!user&&<Link href="/login">Entrar</Link>}
  <div className="review-list">{pending.map(i=><article key={i.tenantId} className="review-item"><strong>{i.organizationName}</strong><span>Função: {i.role}</span><button disabled={busy} onClick={()=>void accept(i.tenantId)}>Aceitar convite</button></article>)}</div>
  <p><Link href="/empresas">Contexto empresarial</Link> · <Link href="/organizacoes">Minhas organizações</Link></p>

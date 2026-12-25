@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
+
 import {useEffect,useState} from 'react';
 import {onAuthStateChanged,type User} from 'firebase/auth';
 import Link from 'next/link';
@@ -15,7 +17,7 @@ export default function OwnershipPage(){
   }catch(e){if(live)setNotice(e instanceof Error?e.message:'Consulta indisponível.');}
  });return()=>{live=false;stop();};},[]);
  const org=orgs.find(o=>o.id===tenant);
- return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:800,margin:'36px auto'}}><MemberNavigation/><h1>Propriedade empresarial</h1><p role="status">{notice}</p>
+ return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:800,margin:'36px auto'}}><MemberNavigation/><ManagedHeading page="propriedade"/><p role="status">{notice}</p>
  {!user&&<Link href="/login">Entrar</Link>}{orgs.length>0&&<label>Organização<select value={tenant} onChange={e=>setTenant(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
  {user&&org&&<TransferPanel key={JSON.stringify([user.uid,org.id])} user={user} tenantId={org.id}/>}</section></main>;
 }
@@ -28,7 +30,7 @@ function TransferPanel({user,tenantId}:{user:User;tenantId:string}){
   const prompt=action==='accept'?'Aceitar a propriedade desta organização?':action==='propose'?'Propor a transferência de propriedade para este membro? Após o aceite, você será gestor.':'Cancelar a solicitação de transferência?';
   if(!window.confirm(prompt))return;setBusy(true);setNotice('');try{await request({method:action==='propose'?'POST':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(action==='propose'?{tenantId,targetUid:target.trim()}:{tenantId,action})});setTarget('');await load();setNotice('Operação registrada.');}catch(e){setNotice(e instanceof Error?e.message:'Falha na operação.');}finally{setBusy(false);}}
  const pending=transfer?.status==='pending'&&transfer.expiresAtMs>Date.now();
- return <section><p>Uma transferência exige proposta do proprietário e aceite do membro designado. Ambos precisam ter entrado na conta nos últimos 10 minutos.</p><p>O proprietário anterior passa a gestor após o aceite.</p>
+ return <section><p><ManagedCopy id="propriedade.1"/></p><p><ManagedCopy id="propriedade.2"/></p>
  {pending&&<p>Solicitação pendente até {new Date(transfer!.expiresAtMs).toLocaleString('pt-BR')}. Destinatário — {transfer!.targetUid}</p>}
  {owner&&pending&&<button disabled={busy} onClick={()=>void change('cancel')}>Cancelar proposta</button>}
  {pending&&transfer?.targetUid===user.uid&&<button disabled={busy} onClick={()=>void change('accept')}>Aceitar propriedade</button>}

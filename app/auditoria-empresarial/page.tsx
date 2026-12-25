@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
+
 import {useEffect,useState,useRef} from 'react';
 import {onAuthStateChanged,type User} from 'firebase/auth';
 import Link from 'next/link';
@@ -30,10 +32,10 @@ export default function TenantAudit(){
  }
  useEffect(()=>{const version=++generation.current;setItems([]);setCursor(null);setBusy(false);if(user&&tenant)void load(user,tenant,version);return()=>{generation.current++;};},[user,tenant]);
  return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:900,margin:'36px auto'}}><MemberNavigation/>
- <h1>Auditoria empresarial</h1><p>Histórico de ações da organização, disponível a quem possui permissão de auditoria.</p>
+ <ManagedHeading page="auditoria-empresarial"/><p><ManagedCopy id="auditoria-empresarial.1"/></p>
  <p role="status">{message}</p>{!user&&<Link href="/login">Entrar</Link>}
  {orgs.length>0&&<label>Organização<select value={tenant} onChange={e=>setTenant(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
- {busy&&<p>Carregando...</p>}{!busy&&tenant&&!message&&items.length===0&&<p>Nenhum registro disponível.</p>}
+ {busy&&<p><ManagedCopy id="auditoria-empresarial.2"/></p>}{!busy&&tenant&&!message&&items.length===0&&<p><ManagedCopy id="auditoria-empresarial.3"/></p>}
  <div className="review-list">{items.map(e=><article className="review-item" key={e.id}><strong>{e.action}</strong><span>{new Date(e.createdAt).toLocaleString('pt-BR')}</span><p>Responsável: {e.actorUid??'Indisponível'}</p>{e.targetUid&&<p>Destinatário: {e.targetUid}</p>}{e.resourceId&&<p>Recurso: {e.resourceId}</p>}</article>)}</div>
  {cursor&&user&&<button disabled={busy} onClick={()=>void load(user,tenant,generation.current,cursor)}>Carregar mais</button>}
  </section></main>;

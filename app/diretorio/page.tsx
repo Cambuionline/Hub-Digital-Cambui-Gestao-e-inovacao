@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
+
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {createFirebaseClient} from '@/lib/firebase';
@@ -26,12 +28,12 @@ export default function Directory(){
  async function loadInbox(){try{const d=await authRequest('/api/connections/inbox') as {connections?:Connection[]};setInbox(d.connections??[]);}catch(e){setMessage(e instanceof Error?e.message:'Consulta indisponível.');}}
  async function decide(id:string,decision:'accepted'|'rejected'){setSending(id);try{await authRequest('/api/connections/inbox',{id,decision});await loadInbox();setMessage('Solicitação analisada.');}catch(e){setMessage(e instanceof Error?e.message:'Falha na decisão.');}finally{setSending('');}}
  async function connect(id:string){setSending(id);try{await authRequest('/api/connections',{organizationId:id});setMessage('Solicitação pessoal registrada.');}catch(e){setMessage(e instanceof Error?e.message:'Falha na conexão.');}finally{setSending('');}}
- return <main className="admin-shell"><div className="admin-panel member-dashboard"><MemberNavigation/><span className="eyebrow dark">HUB DIGITAL CAMBUÍ</span><h1>Diretório de organizações</h1>
- <p>Conheça organizações aprovadas no HUB.</p><p><Link href="/conexoes-empresariais">Acessar conexões empresariais</Link></p>
+ return <main className="admin-shell"><div className="admin-panel member-dashboard"><MemberNavigation/><span className="eyebrow dark">HUB DIGITAL CAMBUÍ</span><ManagedHeading page="diretorio"/>
+ <p><ManagedCopy id="diretorio.1"/></p><p><Link href="/conexoes-empresariais">Acessar conexões empresariais</Link></p>
  <div className="directory-filters"><label>Pesquisar<input value={query} onChange={e=>setQuery(e.target.value)} maxLength={100} placeholder="Nome, setor ou palavra-chave"/></label><label>Categoria<select value={category} onChange={e=>setCategory(e.target.value)}>{categories.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label></div>
- <p role="status">{message}</p>{loading&&<p>Buscando organizações...</p>}{!loading&&items.length===0&&<p>Nenhuma organização encontrada nesta página da busca.</p>}
+ <p role="status">{message}</p>{loading&&<p><ManagedCopy id="diretorio.2"/></p>}{!loading&&items.length===0&&<p><ManagedCopy id="diretorio.3"/></p>}
  <div className="directory-grid">{items.map(org=><article key={org.id} className="directory-card">{org.logoUrl&&<img src={org.logoUrl} alt={`Logomarca de ${org.name}`} style={{width:110,height:90,objectFit:'contain'}}/>}<span className="eyebrow dark">{org.type.replaceAll('_',' ')}</span><h2><Link href={'/diretorio/'+encodeURIComponent(org.id)}>{org.name}</Link></h2><p>{org.description||'Perfil institucional aprovado'}</p><Link className="button" href={'/diretorio/'+encodeURIComponent(org.id)}>Ver perfil e contato</Link></article>)}</div>
  {cursor&&<button disabled={loading} onClick={()=>void more()}>Buscar mais resultados</button>}
- <section><h2>Solicitações pessoais recebidas</h2><button onClick={()=>void loadInbox()}>Consultar solicitações</button>{inbox.filter(c=>c.status==='pending').map(c=><article key={c.id} className="directory-card"><p>Solicitação para organização {c.organizationId}</p><button disabled={!!sending} onClick={()=>void decide(c.id,'accepted')}>Aceitar</button> <button disabled={!!sending} onClick={()=>void decide(c.id,'rejected')}>Recusar</button></article>)}</section>
+ <section><h2><ManagedCopy id="diretorio.4"/></h2><button onClick={()=>void loadInbox()}>Consultar solicitações</button>{inbox.filter(c=>c.status==='pending').map(c=><article key={c.id} className="directory-card"><p>Solicitação para organização {c.organizationId}</p><button disabled={!!sending} onClick={()=>void decide(c.id,'accepted')}>Aceitar</button> <button disabled={!!sending} onClick={()=>void decide(c.id,'rejected')}>Recusar</button></article>)}</section>
  <p><Link href="/organizacoes">Cadastrar minha organização</Link></p></div></main>;
 }

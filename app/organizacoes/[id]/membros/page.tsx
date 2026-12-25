@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
+
 import {useEffect,useState} from 'react';
 import {useParams} from 'next/navigation';
 import Link from 'next/link';
@@ -40,7 +42,7 @@ export default function MembersPage(){
    setEmail('');setMessage('Convite criado. A pessoa convidada pode aceitá-lo em Contexto empresarial.');
   }catch(e){setMessage(e instanceof Error?e.message:'Falha ao criar convite.');}finally{setBusy(false);}
  }
- return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:760,margin:'36px auto'}}><MemberNavigation/><h1>Convidar membro</h1>
- {org&&<><p>Organização — {org.name}</p><p>O convite concede acesso básico após a aceitação pela pessoa convidada.</p><form onSubmit={e=>void invite(e)} style={{display:'grid',gap:14}}><label>E-mail do convidado<input type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} style={{display:'block',width:'100%',padding:12}}/></label><p>Função — Membro</p><button type="submit" className="button" disabled={busy}>{busy?'Criando...':'Criar convite'}</button></form></>}
+ return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:760,margin:'36px auto'}}><MemberNavigation/><ManagedHeading page="organizacao-membros"/>
+ {org&&<><p>Organização — {org.name}</p><p><ManagedCopy id="organizacao-membros.1"/></p><form onSubmit={e=>void invite(e)} style={{display:'grid',gap:14}}><label>E-mail do convidado<input type="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} style={{display:'block',width:'100%',padding:12}}/></label><p><ManagedCopy id="organizacao-membros.2"/></p><button type="submit" className="button" disabled={busy}>{busy?'Criando...':'Criar convite'}</button></form></>}
  {!user&&<p><Link href="/login">Entrar</Link></p>}<p role="status">{message}</p>{org&&user&&<TenantMemberManagement tenantId={org.id} user={user}/>}<p><Link href="/organizacoes">Voltar a Minhas organizações</Link></p></section></main>;
 }

@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
+
 import {useEffect,useState} from 'react';
 import {onAuthStateChanged,type User} from 'firebase/auth';
 import {createFirebaseClient} from '@/lib/firebase';
@@ -21,9 +23,9 @@ export default function Empresas(){
   }catch(e){setNotice(e instanceof Error?e.message:'Falha ao processar convite.');}finally{setBusy(false);}
  }
  const selectedOrg=items.find(item=>item.id===selected);
- return <main className="admin-shell"><section className="admin-panel" style={{maxWidth:760,margin:'36px auto'}}><span className="eyebrow dark">HUB DIGITAL CAMBUÍ</span><h1>Contexto empresarial</h1><p role="status">{message}</p>
- {items.length>0&&<><label htmlFor="organization">Organização ativa</label><select id="organization" value={selected} onChange={e=>choose(e.target.value)} style={{display:'block',width:'100%',padding:12,marginTop:8}}>{items.map(item=><option key={item.id} value={item.id}>{item.name} — {item.role}</option>)}</select><p>Esta seleção é apenas de interface. Cada operação deve validar novamente sua associação e permissões no servidor.</p></>}
- {selectedOrg?.role==='owner'&&<section><h2>Equipe da organização</h2><p><Link className="button" href={'/organizacoes/'+encodeURIComponent(selectedOrg.id)+'/membros'}>Gerenciar equipe e convidar membro</Link></p><p>Convites exigem uma conta ativa com e-mail verificado. O acesso será ativado após o aceite.</p></section>}
- {invites.length>0&&<section><h2>Convites recebidos</h2>{invites.map(i=><p key={i.tenantId}>{i.organizationName} — {i.role} <button disabled={busy} onClick={()=>void invitation('PATCH',i.tenantId)}>Aceitar convite</button></p>)}</section>}
+ return <main className="admin-shell"><section className="admin-panel" style={{maxWidth:760,margin:'36px auto'}}><span className="eyebrow dark">HUB DIGITAL CAMBUÍ</span><ManagedHeading page="empresas"/><p role="status">{message}</p>
+ {items.length>0&&<><label htmlFor="organization">Organização ativa</label><select id="organization" value={selected} onChange={e=>choose(e.target.value)} style={{display:'block',width:'100%',padding:12,marginTop:8}}>{items.map(item=><option key={item.id} value={item.id}>{item.name} — {item.role}</option>)}</select><p><ManagedCopy id="empresas.1"/></p></>}
+ {selectedOrg?.role==='owner'&&<section><h2><ManagedCopy id="empresas.2"/></h2><p><Link className="button" href={'/organizacoes/'+encodeURIComponent(selectedOrg.id)+'/membros'}>Gerenciar equipe e convidar membro</Link></p><p><ManagedCopy id="empresas.3"/></p></section>}
+ {invites.length>0&&<section><h2><ManagedCopy id="empresas.4"/></h2>{invites.map(i=><p key={i.tenantId}>{i.organizationName} — {i.role} <button disabled={busy} onClick={()=>void invitation('PATCH',i.tenantId)}>Aceitar convite</button></p>)}</section>}
  <p role="status">{notice}</p><p><a href="/perfil">Voltar ao perfil</a></p></section></main>
 }

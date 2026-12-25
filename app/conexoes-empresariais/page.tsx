@@ -1,4 +1,6 @@
 'use client';
+import {ManagedHeading,ManagedCopy} from '@/components/site-presentation';
+
 import {useEffect,useState} from 'react';
 import {onAuthStateChanged,type User} from 'firebase/auth';
 import Link from 'next/link';
@@ -20,7 +22,7 @@ export default function Page(){
   }catch(e){if(live)setNotice(e instanceof Error?e.message:'Consulta indisponível.');}
  });return()=>{live=false;stop();};},[]);
  const org=orgs.find(o=>o.id===tenant);
- return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:900,margin:'36px auto'}}><MemberNavigation/><h1>Conexões empresariais</h1><p role="status">{notice}</p>{!user&&<Link href="/login">Entrar</Link>}
+ return <main className="admin-shell"><section className="admin-panel member-dashboard" style={{maxWidth:900,margin:'36px auto'}}><MemberNavigation/><ManagedHeading page="conexoes-empresariais"/><p role="status">{notice}</p>{!user&&<Link href="/login">Entrar</Link>}
  {orgs.length>0&&<label>Organização<select value={tenant} onChange={e=>setTenant(e.target.value)}>{orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
  {user?.emailVerified&&<ApprovedMembers key={user.uid} user={user}/>}
  {user&&org&&<Connections key={JSON.stringify([user.uid,org.id])} user={user} org={org}/>}</section></main>;
@@ -41,7 +43,7 @@ function Connections({user,org}:{user:User;org:Organization}){
  return <><p role="status">{message}</p>{manage&&<form onSubmit={e=>{e.preventDefault();void search();}}><label>Buscar organização no diretório<input maxLength={100} required value={query} disabled={busy} onChange={e=>{setQuery(e.target.value);setResults([]);setDirectoryCursor(null);}}/></label><button disabled={busy}>Pesquisar</button></form>}
  {results.map(o=><article key={o.id} className="review-item"><strong>{o.name}</strong> <button disabled={busy} onClick={()=>void change('request',o.id)}>Solicitar conexão</button></article>)}
  {directoryCursor&&<button disabled={busy} onClick={()=>void search(directoryCursor)}>Buscar mais organizações</button>}
- <h2>Conexões da organização</h2>{items.length===0&&<p>Nenhuma conexão disponível.</p>}
+ <h2><ManagedCopy id="conexoes-empresariais.1"/></h2>{items.length===0&&<p><ManagedCopy id="conexoes-empresariais.2"/></p>}
  <div className="review-list">{items.map(c=><article key={c.id} className="review-item"><strong>{c.otherName||'Organização'}</strong><span>{labels[c.status]??c.status} · {c.side==='source'?'Enviada':'Recebida'}</span>
  {manage&&c.status==='pending'&&(c.side==='target'?<><button disabled={busy} onClick={()=>void change('accepted',c.id)}>Aceitar</button><button disabled={busy} onClick={()=>void change('rejected',c.id)}>Recusar</button></>:<button disabled={busy} onClick={()=>void change('cancelled',c.id)}>Cancelar solicitação</button>)}
  {c.status==='accepted'&&<><button onClick={()=>setChat(chat===c.id?'':c.id)}>Conversa</button>{manage&&<button disabled={busy} onClick={()=>void change('revoked',c.id)}>Encerrar conexão</button>}</>}
