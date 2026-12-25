@@ -36,6 +36,8 @@ batch.set(db.doc(media+'/sessions/mediaSession'),{tenantId:'tenantA1234567890123
  startMs:Date.now()-60000,endMs:Date.now()+1800000});
 batch.set(db.doc(media+'/tenantActivityEnrollments/viewerQA'),{uid:'viewerQA',tenantId:'tenantA1234567890123',activityId:'mediaActivity',status:'registered'});
 batch.set(db.doc('hub_live_sessions/qaNativeSession'),{room:'sala-1',title:'Workshop sintético',status:'scheduled',start:new Date(Date.now()-60000).toISOString(),end:new Date(Date.now()+1800000).toISOString()});
+batch.set(db.doc('hub_live_sessions/qaNativeSession'),{room:'sala-1',title:'Workshop sintético',kind:'workshop',status:'scheduled',
+ start:new Date(Date.now()-60000).toISOString(),end:new Date(Date.now()+1800000).toISOString(),capacity:10,registeredCount:1});
 batch.set(db.doc('hub_live_rooms/sala-1'),{sessions:[{id:'qaNativeSession',title:'Workshop sintético',kind:'workshop',status:'scheduled',start:new Date(Date.now()-60000).toISOString(),end:new Date(Date.now()+1800000).toISOString()}]});
 batch.set(db.doc('hub_live_registrations/qaNativeSession_member0'),{status:'registered'});
 await batch.commit();
