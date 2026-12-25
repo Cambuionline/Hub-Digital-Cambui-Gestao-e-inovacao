@@ -1,7 +1,8 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldPath,FieldValue,type Transaction} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
+import {limitedBody,BodyTooLarge} from '@/lib/limited-body';
 import {connectionSide} from '@/lib/tenant-connection';
 import {validTenantId,validConnectionId,connectionAccess,activeConnectionPair} from '@/lib/tenant-connection-server';
 import {validateChatMessage} from '@/lib/tenant-chat';
@@ -32,7 +33,8 @@ export async function POST(req:NextRequest){
  try{
   const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação necessária'},401);
   if(Number(req.headers.get('content-length')??0)>4096)return reply({error:'Dados excedem limite'},413);
-  const raw=await req.text();if(raw.length>4096)return reply({error:'Dados excedem limite'},413);
+  let raw:string;try{raw=new TextDecoder().decode(await limitedBody(req,4096));}
+  catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);throw e;}
   let p:unknown;try{p=JSON.parse(raw);}catch{return reply({error:'JSON inválido'},400);}
   if(!p||typeof p!=='object'||Array.isArray(p))return reply({error:'Dados inválidos'},400);
   const {tenantId,id,text}=p as Record<string,unknown>,message=validateChatMessage(text);

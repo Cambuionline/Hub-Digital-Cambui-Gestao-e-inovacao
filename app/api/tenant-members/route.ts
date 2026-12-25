@@ -5,6 +5,7 @@ import {requireTenantPermission} from '@/lib/tenant-guard';
 import {requireApprovedMember} from '@/lib/approved-member';
 import {jsonObject} from '@/lib/json-body';
 import {BodyTooLarge} from '@/lib/limited-body';
+import {tenantProfileApproved} from '@/lib/tenant-profile';
 import {TENANT_ROLES,canAccessTenantResource,type Membership,type TenantRole} from '@/lib/tenant-permissions';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -31,7 +32,7 @@ export async function PATCH(req:NextRequest){
  const access=await requireTenantPermission(req,tenantId,'members.manage');if(!access||access.membership.role!=='owner')return reply({error:'Somente proprietário pode alterar membros'},403);
  if(uid===access.actor.uid)return reply({error:'Não é permitido alterar o próprio vínculo'},403);
  const db=adminDb(),ref=db.collection('tenants').doc(tenantId).collection('members').doc(uid);
- const outcome=await db.runTransaction(async tx=>{const [tenant,member,actorMember]=await Promise.all([tx.get(db.collection('tenants').doc(tenantId)),tx.get(ref),tx.get(db.collection('tenants').doc(tenantId).collection('members').doc(access.actor.uid))]);
+ const outcome=await db.runTransaction(async tx=>{if(!await tenantProfileApproved(tx,access.actor.uid))return 'DENIED';const [tenant,member,actorMember]=await Promise.all([tx.get(db.collection('tenants').doc(tenantId)),tx.get(ref),tx.get(db.collection('tenants').doc(tenantId).collection('members').doc(access.actor.uid))]);
  if(!tenant.exists||tenant.get('status')!=='active'||tenant.get('ownerUid')!==access.actor.uid||!actorMember.exists||actorMember.get('role')!=='owner'||!canAccessTenantResource({actorUid:access.actor.uid,tenantId,permission:'members.manage',membership:actorMember.data() as Membership}))return 'DENIED';
  if(!member.exists)return 'MISSING';if(member.get('uid')!==uid||member.get('tenantId')!==tenantId||member.get('role')==='owner'||!['active','suspended'].includes(member.get('status')))return 'DENIED';
  tx.update(ref,{role,status,permissionsOverrides:FieldValue.delete(),updatedAt:FieldValue.serverTimestamp(),updatedBy:access.actor.uid});

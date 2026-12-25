@@ -1,13 +1,14 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldPath,FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
+import {limitedBody,BodyTooLarge} from '@/lib/limited-body';
 import {connectionSide,connectionTransition} from '@/lib/tenant-connection';
 import {validTenantId,validConnectionId,connectionId,connectionAccess,activeConnectionPair} from '@/lib/tenant-connection-server';
 import {businessDate} from '@/lib/business-date';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
-async function body(req:NextRequest){if(Number(req.headers.get('content-length')??0)>1024)return null;const raw=await req.text();if(raw.length>1024)return null;try{const p:unknown=JSON.parse(raw);return p&&typeof p==='object'&&!Array.isArray(p)?p as Record<string,unknown>:null;}catch{return null;}}
+async function body(req:NextRequest){const raw=new TextDecoder().decode(await limitedBody(req,1024));try{const p:unknown=JSON.parse(raw);return p&&typeof p==='object'&&!Array.isArray(p)?p as Record<string,unknown>:null;}catch{return null;}}
 export async function GET(req:NextRequest){
  try{
   const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação necessária'},401);
@@ -45,7 +46,7 @@ export async function POST(req:NextRequest){
   if(result==='LIMIT')return reply({error:'Limite diário de solicitações atingido'},429);
   if(result==='EXISTS')return reply({error:'Já existe uma conexão registrada para estas organizações'},409);
   return reply({ok:true,id:ref.id,status:'pending'},201);
- }catch{return reply({error:'Falha ao solicitar conexão'},503);}
+ }catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);return reply({error:'Falha ao solicitar conexão'},503);}
 }
 export async function PATCH(req:NextRequest){
  try{
@@ -65,5 +66,5 @@ export async function PATCH(req:NextRequest){
   if(result==='DENIED')return reply({error:'Acesso negado'},403);
   if(result==='CONFLICT')return reply({error:'Transição não permitida'},409);
   return reply({ok:true});
- }catch{return reply({error:'Falha ao atualizar conexão'},503);}
+ }catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);return reply({error:'Falha ao atualizar conexão'},503);}
 }

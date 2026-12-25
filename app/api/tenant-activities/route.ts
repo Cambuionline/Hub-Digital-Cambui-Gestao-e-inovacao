@@ -1,7 +1,9 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldPath,FieldValue,type Transaction,type Query} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
+import {tenantProfileApproved} from '@/lib/tenant-profile';
+import {limitedBody,BodyTooLarge} from '@/lib/limited-body';
 import {canAccessTenantResource,type Membership,type TenantPermission} from '@/lib/tenant-permissions';
 import {validateTenantActivity,canTransitionActivity} from '@/lib/tenant-activity';
 
@@ -10,6 +12,7 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(x);
 
 async function allowed(tx:Transaction,tenantId:string,uid:string,permission:TenantPermission){
+ if(!await tenantProfileApproved(tx,uid))return false;
  const tenantRef=adminDb().collection('tenants').doc(tenantId);
  const [tenant,member]=await Promise.all([tx.get(tenantRef),tx.get(tenantRef.collection('members').doc(uid))]);
  if(!tenant.exists||tenant.get('status')!=='active'||!member.exists)return false;
@@ -18,7 +21,7 @@ async function allowed(tx:Transaction,tenantId:string,uid:string,permission:Tena
 }
 async function body(req:NextRequest):Promise<Record<string,unknown>|null>{
  if(Number(req.headers.get('content-length')??0)>4096)return null;
- const raw=await req.text();if(raw.length>4096)return null;
+ const raw=new TextDecoder().decode(await limitedBody(req,4096));
  try{const value:unknown=JSON.parse(raw);return value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null;}catch{return null;}
 }
 export async function GET(req:NextRequest){
@@ -56,7 +59,7 @@ export async function POST(req:NextRequest){
    return true;
   });
   return created?reply({ok:true,id:ref.id,status:'draft'},201):reply({error:'Acesso negado'},403);
- }catch{return reply({error:'Não foi possível criar a atividade'},503);}
+ }catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);return reply({error:'Não foi possível criar a atividade'},503);}
 }
 export async function PATCH(req:NextRequest){
  try{
@@ -85,5 +88,5 @@ export async function PATCH(req:NextRequest){
   if(result==='SESSIONS')return reply({error:'Cancele as reservas futuras ou aguarde o término da sessão em andamento'},409);
   if(result==='CONFLICT')return reply({error:'Transição de estado não permitida'},409);
   return reply({ok:true});
- }catch{return reply({error:'Não foi possível atualizar a atividade'},503);}
+ }catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);return reply({error:'Não foi possível atualizar a atividade'},503);}
 }

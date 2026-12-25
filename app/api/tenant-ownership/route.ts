@@ -1,7 +1,8 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue,type Transaction} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
+import {limitedBody,BodyTooLarge} from '@/lib/limited-body';
 import {TENANT_ROLES,canAccessTenantResource,type Membership,type TenantRole} from '@/lib/tenant-permissions';
 import {validTenantId,connectionAccess} from '@/lib/tenant-connection-server';
 import {OWNERSHIP_WINDOW_MS,recentAuthentication,validTransferAcceptance} from '@/lib/ownership-policy';
@@ -38,7 +39,8 @@ async function change(req:NextRequest,respond:boolean){
   const actor=await requireMember(req),now=Date.now();if(!actor||!validTenantId(actor.uid))return reply({error:'Autenticação necessária'},401);
   if(!recentAuthentication(actor.authTime,now))return reply({error:'Entre novamente na conta para confirmar sua identidade'},401);
   if(Number(req.headers.get('content-length')??0)>1024)return reply({error:'Dados excedem limite'},413);
-  const raw=await req.text();if(raw.length>1024)return reply({error:'Dados excedem limite'},413);
+  let raw:string;try{raw=new TextDecoder().decode(await limitedBody(req,1024));}
+  catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);throw e;}
   let p:unknown;try{p=JSON.parse(raw);}catch{return reply({error:'JSON inválido'},400);}
   if(!p||typeof p!=='object'||Array.isArray(p))return reply({error:'Dados inválidos'},400);
   const {tenantId,targetUid,action}=p as Record<string,unknown>;

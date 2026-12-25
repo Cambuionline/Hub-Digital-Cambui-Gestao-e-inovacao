@@ -1,7 +1,9 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldPath,FieldValue,type Transaction} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
+import {tenantProfileApproved} from '@/lib/tenant-profile';
+import {limitedBody,BodyTooLarge} from '@/lib/limited-body';
 import {canAccessTenantResource,type Membership} from '@/lib/tenant-permissions';
 import {businessDate} from '@/lib/business-date';
 import {chatAllowed,validateChatMessage} from '@/lib/tenant-chat';
@@ -10,6 +12,7 @@ export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const valid=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(v);
 async function access(tx:Transaction,tenantId:string,activityId:string,uid:string,write:boolean){
+ if(!await tenantProfileApproved(tx,uid))return false;
  const tenant=adminDb().collection('tenants').doc(tenantId),activity=tenant.collection('activities').doc(activityId);
  const [t,m,a,e]=await Promise.all([tx.get(tenant),tx.get(tenant.collection('members').doc(uid)),tx.get(activity),tx.get(activity.collection('tenantActivityEnrollments').doc(uid))]);
  if(!t.exists||t.get('status')!=='active'||!m.exists||!a.exists||a.get('tenantId')!==tenantId||a.get('kind')==='opportunity')return false;
@@ -39,7 +42,8 @@ export async function POST(req:NextRequest){
  try{
   const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação necessária'},401);
   if(Number(req.headers.get('content-length')??0)>4096)return reply({error:'Mensagem excede limite'},413);
-  const raw=await req.text();if(raw.length>4096)return reply({error:'Mensagem excede limite'},413);
+  let raw:string;try{raw=new TextDecoder().decode(await limitedBody(req,4096));}
+  catch(e){if(e instanceof BodyTooLarge)return reply({error:'Mensagem excede limite'},413);throw e;}
   let data:unknown;try{data=JSON.parse(raw);}catch{return reply({error:'JSON inválido'},400);}
   if(!data||typeof data!=='object'||Array.isArray(data))return reply({error:'Dados inválidos'},400);
   const {tenantId,activityId,text}=data as Record<string,unknown>,message=validateChatMessage(text);

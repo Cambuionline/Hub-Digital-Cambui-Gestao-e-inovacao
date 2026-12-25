@@ -2,7 +2,9 @@ import {NextRequest,NextResponse} from 'next/server';
 import {createHash} from 'node:crypto';
 import {AccessToken} from 'livekit-server-sdk';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
+import {tenantProfileApproved} from '@/lib/tenant-profile';
+import {limitedBody,BodyTooLarge} from '@/lib/limited-body';
 import {canAccessTenantResource,type Membership} from '@/lib/tenant-permissions';
 import {tenantVideoRole,videoTokenSeconds} from '@/lib/tenant-video';
 
@@ -14,13 +16,15 @@ export async function POST(req:NextRequest){
   const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação necessária'},401);
   if(process.env.HUB_TENANT_VIDEO_ENABLED!=='true')return reply({error:'Vídeo empresarial desabilitado até homologação'},503);
   if(Number(req.headers.get('content-length')??0)>1024)return reply({error:'Dados excedem limite'},413);
-  const raw=await req.text();if(raw.length>1024)return reply({error:'Dados excedem limite'},413);
+  let raw:string;try{raw=new TextDecoder().decode(await limitedBody(req,1024));}
+  catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);throw e;}
   let p:unknown;try{p=JSON.parse(raw);}catch{return reply({error:'JSON inválido'},400);}
   if(!p||typeof p!=='object'||Array.isArray(p))return reply({error:'Dados inválidos'},400);
   const {tenantId,activityId,sessionId}=p as Record<string,unknown>;
   if(!valid(tenantId)||!valid(activityId)||!valid(sessionId))return reply({error:'Dados inválidos'},400);
   const tenant=adminDb().collection('tenants').doc(tenantId),activity=tenant.collection('activities').doc(activityId);
   const decision=await adminDb().runTransaction(async tx=>{
+   if(!await tenantProfileApproved(tx,actor.uid))return null;
    const [t,m,a,s,e]=await Promise.all([tx.get(tenant),tx.get(tenant.collection('members').doc(actor.uid)),tx.get(activity),tx.get(activity.collection('sessions').doc(sessionId)),tx.get(activity.collection('tenantActivityEnrollments').doc(actor.uid))]);
    if(!t.exists||t.get('status')!=='active'||!m.exists||!a.exists||a.get('tenantId')!==tenantId||!s.exists||s.get('tenantId')!==tenantId||s.get('activityId')!==activityId)return null;
    const membership=m.data() as Membership;

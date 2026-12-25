@@ -3,11 +3,13 @@ import {createHash} from 'node:crypto';
 import type {Transaction} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {canAccessTenantResource,type Membership,type TenantPermission} from '@/lib/tenant-permissions';
+import {tenantProfileApproved} from '@/lib/tenant-profile';
 export const validTenantId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(v);
 export const validConnectionId=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export function connectionId(a:string,b:string){return createHash('sha256').update(JSON.stringify([a,b].sort())).digest('hex');}
 export async function connectionAccess(tx:Transaction,tenantId:string,uid:string,permission:TenantPermission){
  if(!validTenantId(tenantId)||!validTenantId(uid))return false;
+ if(!await tenantProfileApproved(tx,uid))return false;
  const tenant=adminDb().collection('tenants').doc(tenantId);
  const [t,m]=await Promise.all([tx.get(tenant),tx.get(tenant.collection('members').doc(uid))]);
  return t.exists&&t.get('status')==='active'&&m.exists&&canAccessTenantResource({actorUid:uid,tenantId,permission,membership:m.data() as Membership});

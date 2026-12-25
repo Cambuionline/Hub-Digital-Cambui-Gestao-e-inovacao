@@ -19,10 +19,19 @@ function activity(h,id='activityA'){
  h.db.seed('tenants/tenantA/activities/'+id,{tenantId:'tenantA',kind:'event',status:'published',startDate:day,endDate:day,capacity:1,registeredCount:0,waitlistCount:0,nextWaitlistSequence:0});
 }
 
+test('pending global profile cannot use an active tenant membership',async()=>{
+ const h=createHarness();seed(h);activity(h);
+ h.db.seed('users/ownerA',{status:'pending_review'});
+ const result=await h.route('tenant-enrollments').POST(h.request(actor('ownerA'),{tenantId:'tenantA',activityId:'activityA'}));
+ assert.equal(result.status,401);
+ assert.equal(h.db.data.has('tenants/tenantA/activities/activityA/tenantActivityEnrollments/ownerA'),false);
+});
+
 test('editing an organization holds its tenant and blocks business operations pending review',async()=>{
  const h=createHarness(),id='tenantA123456';
  h.db.seed('tenants/'+id,{organizationId:id,status:'active',ownerUid:'ownerA'});
  h.db.seed('organizations/'+id,{status:'approved',ownerUid:'ownerA'});
+ h.db.seed('users/ownerA',{status:'approved'});
  const edit=await h.route('organizations').PATCH(h.request(actor('ownerA'),{id,name:'Nova empresa',type:'empresa'}));
  assert.equal(edit.status,200);
  assert.equal(h.db.data.get('organizations/'+id).status,'pending_review');

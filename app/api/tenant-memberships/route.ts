@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {TENANT_ROLES,type TenantRole} from '@/lib/tenant-permissions';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});

@@ -1,7 +1,9 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue,type Transaction} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
+import {tenantProfileApproved} from '@/lib/tenant-profile';
+import {limitedBody,BodyTooLarge} from '@/lib/limited-body';
 import {canAccessTenantResource,type Membership} from '@/lib/tenant-permissions';
 import {businessDate} from '@/lib/business-date';
 import {enrollmentCounts,planEnrollment,planCancellation} from '@/lib/tenant-enrollment';
@@ -11,6 +13,7 @@ export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const valid=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(v);
 async function allowed(tx:Transaction,tenantId:string,uid:string){
+ if(!await tenantProfileApproved(tx,uid))return false;
  const tenant=adminDb().collection('tenants').doc(tenantId);
  const [t,m]=await Promise.all([tx.get(tenant),tx.get(tenant.collection('members').doc(uid))]);
  return t.exists&&t.get('status')==='active'&&m.exists&&canAccessTenantResource({actorUid:uid,tenantId,permission:'activities.read',membership:m.data() as Membership});
@@ -34,7 +37,8 @@ async function change(req:NextRequest,cancel:boolean){
  try{
   const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação necessária'},401);
   if(Number(req.headers.get('content-length')??0)>1024)return reply({error:'Dados excedem limite'},413);
-  const raw=await req.text();if(raw.length>1024)return reply({error:'Dados excedem limite'},413);
+  let raw:string;try{raw=new TextDecoder().decode(await limitedBody(req,1024));}
+  catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);throw e;}
   let p:unknown;try{p=JSON.parse(raw);}catch{return reply({error:'JSON inválido'},400);}
   if(!p||typeof p!=='object'||Array.isArray(p))return reply({error:'Dados inválidos'},400);
   const {tenantId,activityId}=p as Record<string,unknown>;

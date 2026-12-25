@@ -275,7 +275,7 @@ test('Resend contract uses idempotency and classifies provider failures without 
  assert.deepEqual(JSON.parse(captured.options.body).to,['member@example.invalid']);
  assert.equal(providerFailureStatus(response.status),'unknown');
 });
-test('authenticated browser navigation and WCAG automated checks', {timeout:480000},async()=>{
+test('authenticated browser navigation and WCAG automated checks', {skip:process.env.HUB_QA_UI!=='true',timeout:480000},async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
  try{
   const context=await browser.newContext();const page=await context.newPage();

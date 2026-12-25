@@ -58,7 +58,7 @@ test('browser records and recovers synthetic presenter video',{skip:process.env.
   await page.getByRole('button',{name:'Entrar',exact:true}).click({noWaitAfter:true});
   await page.waitForURL('**/admin',{waitUntil:'commit',timeout:60000});progress('admin');console.log('Gestor autenticado');
   await page.goto('http://127.0.0.1:3219/salas/sala-1/qaNativeSession',{waitUntil:'commit'});
-  await page.getByRole('button',{name:'Entrar no vídeo nativo'}).click();
+  await page.getByRole('button',{name:'Entrar no vídeo nativo'}).press('Enter',{timeout:60000});
   await page.getByRole('button',{name:'Ativar câmera'}).waitFor();progress('connected');console.log('Vídeo nativo conectado');
   await page.getByRole('button',{name:'Ativar câmera'}).click();
   await page.getByLabel('Informei os participantes sobre a gravação e seu uso.').check();
@@ -67,10 +67,10 @@ test('browser records and recovers synthetic presenter video',{skip:process.env.
   await page.waitForTimeout(7000);
   await page.getByRole('button',{name:'Encerrar gravação'}).press('Enter',{timeout:60000});
   await page.getByText('Gravação salva neste navegador.',{exact:false}).waitFor();progress('saved');console.log('Gravação salva');
-  const libraryPage=await context.newPage();
-  await libraryPage.goto('http://127.0.0.1:3219/gravacoes',{waitUntil:'domcontentloaded',timeout:90000});
+  const libraryPage=page;
+  await libraryPage.goto('http://127.0.0.1:3219/gravacoes',{waitUntil:'commit',timeout:90000});
   const downloadPromise=libraryPage.waitForEvent('download');
-  await libraryPage.getByRole('button',{name:'Baixar cópia local',exact:true}).click({timeout:90000});
+  await libraryPage.getByRole('button',{name:'Baixar cópia local',exact:true}).press('Enter',{timeout:90000});
   const download=await downloadPromise,stream=await download.createReadStream();
   const parts=[];for await(const part of stream)parts.push(part);
   const bytes=Buffer.concat(parts);

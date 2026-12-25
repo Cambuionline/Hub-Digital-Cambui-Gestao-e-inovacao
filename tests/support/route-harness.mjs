@@ -72,6 +72,10 @@ export function createHarness(){
   'next/server':{NextResponse:{json:(body,options={})=>({status:options.status??200,body})}},
   '@/lib/firestore-admin':{adminDb:()=>db},
   '@/lib/member-guard':{requireMember:async req=>req.actor??null},
+  '@/lib/approved-member':{requireApprovedMember:async req=>{
+   const actor=req.actor,profile=actor&&db.data.get('users/'+actor.uid);
+   return actor&&profile?.status==='approved'&&profile.disabled!==true?actor:null;
+  }},
  };
  function load(filename){
   const file=resolve(filename);if(cache.has(file))return cache.get(file).exports;
@@ -85,6 +89,10 @@ export function createHarness(){
   };
   new Function('require','module','exports',code)(localRequire,module,module.exports);return module.exports;
  }
- function request(actor,body,query=''){return {actor,nextUrl:new URL('http://localhost/test?'+query),headers:{get:()=>null},text:async()=>JSON.stringify(body??{}),json:async()=>body??{}};}
+ function request(actor,body,query=''){
+  const url=new URL('http://localhost/test?'+query);
+  const req=new Request(url,{method:'POST',body:JSON.stringify(body??{}),headers:{'Content-Type':'application/json'}});
+  return Object.assign(req,{actor,nextUrl:url});
+ }
  return {db,request,route:name=>load(resolve(root,'app/api',name,'route.ts'))};
 }

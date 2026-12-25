@@ -48,6 +48,21 @@ test('security unapproved accounts cannot browse or reserve',async()=>{
    assert.ok([401,403].includes((await request(path,{uid:'member4',method:'POST',body:{id:'activityA',room:'sala-1',announcementId:'activityA'}})).status),path);
  }finally{await ref.set(original);await deleteApp(app);}
 });
+
+test('security pending profiles cannot use existing active tenant memberships',async()=>{
+ const app=initializeApp({projectId:project},'security-tenant-profile'),db=getFirestore(app),ref=db.doc('users/ownerA');
+ const original=(await ref.get()).data(),tenant='tenantA1234567890123';
+ try{
+  await ref.update({status:'pending_review',disabled:false});
+  for(const path of ['tenant-memberships','tenant-activities?tenantId='+tenant,
+   'tenant-sessions?tenantId='+tenant+'&activityId=activityA','tenant-chat?tenantId='+tenant+'&activityId=activityA',
+   'tenant-connections?tenantId='+tenant,'tenant-audit?tenantId='+tenant])
+   assert.ok([401,403].includes((await request(path,{uid:'ownerA'})).status),path);
+  for(const path of ['tenant-enrollments','tenant-video-token','tenant-sessions'])
+   assert.ok([401,403].includes((await request(path,{uid:'ownerA',method:'POST',
+    body:{tenantId:tenant,activityId:'activityA',sessionId:'sessionA',room:'sala-1'}})).status),path);
+ }finally{await ref.set(original);await deleteApp(app);}
+});
 test('security rejects oversized bodies and forged webhook signatures',async()=>{
  assert.equal((await request('live-video/token',{uid:'member0',method:'POST',body:'x'.repeat(4096)})).status,413);
  assert.equal((await request('tenant-members',{uid:'ownerA',method:'PATCH',body:'x'.repeat(4096)})).status,413);
