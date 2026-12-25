@@ -3,6 +3,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {adminDb} from '@/lib/firestore-admin';
+import {isAllowedAction} from '@/lib/request-validation';
 export const runtime='nodejs';
 const kinds=['event','course','opportunity','workshop','mentoring','incubation','acceleration','meeting','consulting'];
 const validId=(id:unknown):id is string=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(id);
@@ -19,7 +20,7 @@ export async function PATCH(req:NextRequest){
  try{
  const admin=await requireSuperadmin(req);if(!admin)return NextResponse.json({error:'Acesso restrito'},{status:403});
  const body=await req.json() as Record<string,unknown>;
- if(!validId(body.id)||!kinds.includes(String(body.kind)))return NextResponse.json({error:'Identificador ou categoria inválida'},{status:400});
+ if(!validId(body.id)||!isAllowedAction(body.kind,kinds))return NextResponse.json({error:'Identificador ou categoria inválida'},{status:400});
  const title=clean(body.title,120),description=clean(body.description,500),href=clean(body.href,400);
  if(title.length<5||description.length<10||!href.startsWith('/')||href.startsWith('//')||/[\\\r\n]/.test(href))return NextResponse.json({error:'Título, descrição ou link inválidos'},{status:400});
  const validation=validatePublicationDates(body.kind as PublicationKind,body);if(!validation.dates)return NextResponse.json({error:validation.error},{status:400});

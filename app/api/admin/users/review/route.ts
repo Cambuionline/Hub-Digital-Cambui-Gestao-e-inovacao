@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireSuperadmin} from '@/lib/admin-guard';
+import {isAllowedAction,isDocumentId} from '@/lib/request-validation';
 export const runtime='nodejs';
 export async function POST(req:NextRequest){
  try{
@@ -11,7 +12,7 @@ export async function POST(req:NextRequest){
   let payload:unknown;try{payload=JSON.parse(raw)}catch{return NextResponse.json({error:'JSON inválido'},{status:400})}
   if(!payload||typeof payload!=='object'||Array.isArray(payload))return NextResponse.json({error:'Dados inválidos'},{status:400});
   const {uid,decision} = payload as Record<string,unknown>;
-  if(typeof uid!=='string'||uid.length<10||uid.length>128||!['approved','rejected'].includes(String(decision)))return NextResponse.json({error:'Solicitação inválida'},{status:400});
+  if(!isDocumentId(uid,10,128)||!isAllowedAction(decision,['approved','rejected']))return NextResponse.json({error:'Solicitação inválida'},{status:400});
   if(uid===admin.uid)return NextResponse.json({error:'Não é permitido revisar a própria conta'},{status:403});
   const db=adminDb(),ref=db.collection('users').doc(uid);
   await db.runTransaction(async tx=>{
