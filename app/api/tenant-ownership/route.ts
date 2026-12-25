@@ -53,7 +53,7 @@ async function change(req:NextRequest,respond:boolean){
     if(actor.uid!==ownerUid)return 'DENIED';
     if(transfer?.status==='pending'&&typeof transfer.expiresAtMs==='number'&&transfer.expiresAtMs>now)return 'CONFLICT';
     const target=String(targetUid),[member,profile]=await Promise.all([tx.get(s.tenant.collection('members').doc(target)),tx.get(db.collection('users').doc(target))]);
-    if(!member.exists||member.get('uid')!==target||member.get('tenantId')!==tenantId||member.get('status')!=='active'||!TENANT_ROLES.includes(member.get('role') as TenantRole)||member.get('role')==='owner'||!profile.exists||profile.get('status')!=='approved'||profile.get('disabled')===true)return 'CONFLICT';
+    if(!member.exists||!TENANT_ROLES.includes(member.get('role') as TenantRole)||member.get('role')==='owner'||!canAccessTenantResource({actorUid:target,tenantId,permission:'tenant.read',membership:member.data() as Membership})||!profile.exists||profile.get('status')!=='approved'||profile.get('disabled')===true)return 'CONFLICT';
     tx.set(s.transfer,{sourceUid:ownerUid,targetUid:target,status:'pending',expiresAtMs:now+OWNERSHIP_WINDOW_MS,createdAt:FieldValue.serverTimestamp()});
     tx.create(s.tenant.collection('auditLogs').doc(),{actorUid:actor.uid,targetUid:target,action:'ownership.requested',createdAt:FieldValue.serverTimestamp()});return 'OK';
    }
@@ -66,7 +66,7 @@ async function change(req:NextRequest,respond:boolean){
    }
    if(!validTransferAcceptance(transfer,actor.uid,ownerUid,now))return 'DENIED';
    const [member,profile]=await Promise.all([tx.get(s.tenant.collection('members').doc(actor.uid)),tx.get(db.collection('users').doc(actor.uid))]);
-   if(!member.exists||member.get('uid')!==actor.uid||member.get('tenantId')!==tenantId||member.get('status')!=='active'||!TENANT_ROLES.includes(member.get('role') as TenantRole)||member.get('role')==='owner'||!profile.exists||profile.get('status')!=='approved'||profile.get('disabled')===true)return 'CONFLICT';
+   if(!member.exists||!TENANT_ROLES.includes(member.get('role') as TenantRole)||member.get('role')==='owner'||!canAccessTenantResource({actorUid:actor.uid,tenantId,permission:'tenant.read',membership:member.data() as Membership})||!profile.exists||profile.get('status')!=='approved'||profile.get('disabled')===true)return 'CONFLICT';
    tx.update(s.tenant,{ownerUid:actor.uid,updatedAt:FieldValue.serverTimestamp()});
    tx.update(s.org,{ownerUid:actor.uid,updatedAt:FieldValue.serverTimestamp()});
    tx.update(s.tenant.collection('members').doc(ownerUid),{role:'manager',permissionsOverrides:FieldValue.delete(),updatedAt:FieldValue.serverTimestamp()});
