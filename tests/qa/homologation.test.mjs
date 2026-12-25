@@ -216,10 +216,13 @@ test('authenticated browser navigation and WCAG automated checks', {timeout:2400
  const browser=await chromium.launch({headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
  try{
   const context=await browser.newContext();const page=await context.newPage();
-  await page.goto(base+'/login',{waitUntil:'domcontentloaded',timeout:120000});await page.getByLabel('E-mail').fill('ownera@example.invalid');
+  page.setDefaultTimeout(30000);
+  await page.goto(base+'/login',{waitUntil:'commit',timeout:120000});
+  await expect(page.getByRole('button',{name:'Entrar',exact:true})).toBeEnabled({timeout:60000});
+  await page.getByLabel('E-mail').fill('ownera@example.invalid');
   await page.getByLabel('Senha').fill('Synthetic-QA-Password-2026!');
-  await page.getByRole('button',{name:'Entrar',exact:true}).click();
-  await page.waitForURL('**/perfil',{timeout:60000});
+  await page.getByRole('button',{name:'Entrar',exact:true}).click({noWaitAfter:true});
+  await page.waitForURL('**/perfil',{timeout:60000,waitUntil:'commit'});
   await page.getByRole('link',{name:/Agenda empresarial/}).click();
   await page.getByRole('heading',{name:'Agenda empresarial'}).waitFor();
   const results=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
@@ -228,7 +231,7 @@ test('authenticated browser navigation and WCAG automated checks', {timeout:2400
   await page.getByRole('heading',{name:'Convites recebidos'}).waitFor();
   const invites=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
   assert.deepEqual(invites.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.length})),[]);
- }finally{await browser.close();}
+ }finally{await Promise.race([browser.close(),new Promise(resolve=>setTimeout(resolve,5000))]);}
 });
 
 test('local LiveKit transports synthetic video to an authorized viewer',{skip:process.env.HUB_QA_LIVEKIT!=='true',timeout:150000},async()=>{
