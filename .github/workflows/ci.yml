@@ -14,4 +14,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
+      - run: node --no-experimental-require-module --test tests/security/firebase-admin-loader.test.cjs
       - run: npm run build
