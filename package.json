@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "prebuild": "node scripts/check-firebase-project.mjs",
+    "prebuild": "node scripts/check-firebase-project.mjs && node scripts/probe-firebase-access.mjs",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
