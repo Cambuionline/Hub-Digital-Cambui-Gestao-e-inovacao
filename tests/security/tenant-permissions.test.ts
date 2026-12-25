@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
-import {canAccessTenantResource,type Membership} from '../../lib/tenant-permissions';
+import {canAccessTenantResource,type Membership} from '../../lib/tenant-permissions.ts';
 const member=(tenantId='tenantA',role:Membership['role']='manager',status:Membership['status']='active'):Membership=>({uid:'userA',tenantId,role,status});
 test('deny cross-tenant resource even when member has permission',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantA',permission:'activities.manage',membership:member(),resource:{tenantId:'tenantB'}}),false));
 test('deny wrong tenant membership',()=>assert.equal(canAccessTenantResource({actorUid:'userA',tenantId:'tenantB',permission:'activities.manage',membership:member()}),false));

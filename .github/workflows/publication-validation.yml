@@ -18,4 +18,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: node --experimental-strip-types --test tests/publication-dates.test.ts
+      - run: npm test
+      - run: npm run build
