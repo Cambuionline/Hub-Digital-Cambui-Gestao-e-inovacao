@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
+import {doc,getDoc,setDoc} from 'firebase/firestore';
+import {TokenVerifier} from 'livekit-server-sdk';
+import {chromium} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import {fileURLToPath} from 'node:url';
+import {sendResendMessage} from '../../lib/resend-provider.ts';
+import {providerFailureStatus} from '../../lib/outbox-policy.ts';
+
+const base='http://127.0.0.1:3219',project='demo-hub-cambui',tokens=new Map();
+if(process.env.GCLOUD_PROJECT!==project||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:19099'||
+ process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:18080')throw Error('QA requer emuladores locais');
+async function token(uid){
+ if(tokens.has(uid))return tokens.get(uid);
+ const response=await fetch('http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=synthetic-api-key',{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:uid.toLowerCase()+'@example.invalid',password:'Synthetic-QA-Password-2026!',returnSecureToken:true})});
+ const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));tokens.set(uid,data.idToken);return data.idToken;
+}
+async function api(uid,path,method='GET',body){
+ const response=await fetch(base+'/api/'+path,{method,headers:{Authorization:'Bearer '+await token(uid),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ return {status:response.status,body:await response.json()};
+}
+test('authenticated concurrent enrollment respects capacity and tenant boundaries',async()=>{
+ const results=await Promise.all(Array.from({length:8},(_,i)=>api('member'+i,'tenant-enrollments','POST',{tenantId:'tenantA1234567890123',activityId:'activityA'})));
+ assert.ok(results.every(r=>r.status===201),JSON.stringify(results));
+ assert.equal(results.filter(r=>r.body.status==='registered').length,1);
+ assert.equal(results.filter(r=>r.body.status==='waitlisted').length,7);
+ assert.equal((await api('ownerB','tenant-enrollments','POST',{tenantId:'tenantA1234567890123',activityId:'activityA'})).status,403);
+ const winner=results.findIndex(r=>r.body.status==='registered');
+ assert.equal((await api('member'+winner,'tenant-enrollments','DELETE',{tenantId:'tenantA1234567890123',activityId:'activityA'})).status,200);
+ const statuses=await Promise.all(Array.from({length:8},(_,i)=>api('member'+i,'tenant-enrollments?tenantId=tenantA1234567890123&ids=activityA')));
+ assert.equal(statuses.filter(r=>r.body.items[0]?.status==='registered').length,1);
+});
+test('Firestore rules deny direct access even for authenticated users',async()=>{
+ const env=await initializeTestEnvironment({projectId:project,firestore:{host:'127.0.0.1',port:18080}});
+ try{
+  const db=env.authenticatedContext('ownerA').firestore();
+  await assertFails(getDoc(doc(db,'tenants/tenantA1234567890123')));
+  await assertFails(setDoc(doc(db,'tenants/tenantB1234567890123'),{status:'active'}));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),'users/ownerA')));
+ }finally{await env.cleanup();}
+});
+test('organization review suspends and restores authenticated business access',async()=>{
+ const id='tenantB1234567890123';
+ assert.equal((await api('ownerB','organizations','PATCH',{id,name:'Organização revisada',type:'empresa'})).status,200);
+ const pending=await api('ownerB','tenant-memberships');
+ assert.equal(pending.body.organizations.some(o=>o.id===id),false);
+ assert.equal((await api('ownerB','tenant-activities?tenantId='+id)).status,403);
+ const review=await api('adminQA','admin/organizations/review','POST',{id,decision:'approved'});
+ assert.equal(review.status,200,JSON.stringify(review.body));
+ const active=await api('ownerB','tenant-memberships');
+ assert.equal(active.body.organizations.find(o=>o.id===id)?.name,'Organização revisada');
+});
+test('blocked application profile denies access even with a valid Auth token',async()=>{
+ const env=await initializeTestEnvironment({projectId:project,firestore:{host:'127.0.0.1',port:18080}});
+ try{
+  await token('member7');
+  await env.withSecurityRulesDisabled(async context=>{await setDoc(doc(context.firestore(),'users/member7'),{status:'approved',disabled:true});});
+  assert.equal((await api('member7','tenant-memberships')).status,401);
+ }finally{await env.cleanup();}
+});
+test('LiveKit signs scoped short-lived grants and rejects another tenant',async()=>{
+ const request={tenantId:'tenantA1234567890123',activityId:'activityA',sessionId:'sessionA'};
+ assert.equal((await api('ownerB','tenant-video-token','POST',request)).status,403);
+ const result=await api('ownerA','tenant-video-token','POST',request);
+ assert.equal(result.status,200,JSON.stringify(result.body));
+ const claims=await new TokenVerifier('synthetic-qa-key','synthetic-qa-secret-at-least-32-characters').verify(result.body.token);
+ assert.equal(claims.sub,'ownerA');assert.equal(claims.video.room,result.body.roomName);
+ assert.equal(claims.video.canPublish,true);assert.ok(claims.exp-claims.nbf<=301);
+});
+test('Resend contract uses idempotency and classifies provider failures without sending mail',async()=>{
+ let captured;
+ const transport=async(url,options)=>{captured={url,options};return new Response('{}',{status:503});};
+ const response=await sendResendMessage({apiKey:'synthetic',from:'hub@example.invalid',id:'message1',
+  to:'member@example.invalid',subject:'Teste',text:'Mensagem'},transport);
+ assert.equal(captured.url,'https://api.resend.com/emails');
+ assert.equal(captured.options.headers['Idempotency-Key'],'message1');
+ assert.deepEqual(JSON.parse(captured.options.body).to,['member@example.invalid']);
+ assert.equal(providerFailureStatus(response.status),'unknown');
+});
+test('authenticated browser navigation and WCAG automated checks', {timeout:240000},async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
+ try{
+  const context=await browser.newContext();const page=await context.newPage();
+  await page.goto(base+'/login');await page.getByLabel('E-mail').fill('ownera@example.invalid');
+  await page.getByLabel('Senha').fill('Synthetic-QA-Password-2026!');
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.waitForURL('**/perfil',{timeout:60000});
+  await page.getByRole('link',{name:/Agenda empresarial/}).click();
+  await page.getByRole('heading',{name:'Agenda empresarial'}).waitFor();
+  const results=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.deepEqual(results.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.length})),[]);
+  await page.getByRole('link',{name:/Convites recebidos/}).click();
+  await page.getByRole('heading',{name:'Convites recebidos'}).waitFor();
+  const invites=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.deepEqual(invites.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.length})),[]);
+ }finally{await browser.close();}
+});
+
+test('local LiveKit transports synthetic video to an authorized viewer',{skip:process.env.HUB_QA_LIVEKIT!=='true',timeout:150000},async()=>{
+ const request={tenantId:'tenantA1234567890123',activityId:'mediaActivity',sessionId:'mediaSession'};
+ const [presenter,viewer]=await Promise.all(['ownerA','viewerQA'].map(uid=>api(uid,'tenant-video-token','POST',request)));
+ assert.equal(presenter.status,200);assert.equal(viewer.status,200);
+ const browser=await chromium.launch({headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
+ try{
+  const context=await browser.newContext(),page=await context.newPage();
+  await page.goto(base+'/api/health');
+  await page.addScriptTag({path:fileURLToPath(new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url))});
+  const received=await page.evaluate(async({presenter,viewer})=>{
+   const {Room,RoomEvent,Track}=globalThis.LivekitClient;
+   const publisher=new Room(),subscriber=new Room();
+   let timer;
+   try{
+    const subscribed=new Promise((resolve,reject)=>{
+     timer=setTimeout(()=>reject(Error('Video subscription timed out')),30000);
+     subscriber.on(RoomEvent.TrackSubscribed,track=>{if(track.kind===Track.Kind.Video)resolve(true);});
+    });
+    await subscriber.connect('ws://127.0.0.1:17880',viewer);
+    await publisher.connect('ws://127.0.0.1:17880',presenter);
+    const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#1573aa';ctx.fillRect(0,0,320,180);
+    const track=canvas.captureStream(10).getVideoTracks()[0];
+    await publisher.localParticipant.publishTrack(track,{source:Track.Source.Camera});
+    return await subscribed;
+   }finally{clearTimeout(timer);await publisher.disconnect();await subscriber.disconnect();}
+  },{presenter:presenter.body.token,viewer:viewer.body.token});
+  assert.equal(received,true);
+ }finally{await browser.close();}
+});

@@ -3,28 +3,33 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:integration:synthetic": "node --experimental-strip-types --test tests/integration/tenant-flows.test.mjs tests/account-access.test.ts",
     "test:local-unauthenticated": "node scripts/smoke-local-unauthenticated.mjs",
     "test:preview-security": "node scripts/smoke-preview-security.mjs",
+    "test:qa": "firebase emulators:exec --only auth,firestore --project demo-hub-cambui --config firebase.qa.json \"node scripts/qa-homologation.mjs\"",
     "test": "node --experimental-strip-types --test tests/publication-dates.test.ts tests/security/tenant-permissions.test.ts tests/tenant-provisioning.test.ts tests/tenant-activity.test.ts tests/tenant-audit.test.ts tests/tenant-reconciliation.test.ts tests/auth-errors.test.ts tests/business-date.test.ts tests/tenant-enrollment.test.ts tests/tenant-chat.test.ts tests/security/tenant-isolation-matrix.test.ts tests/tenant-room-scheduling.test.ts tests/tenant-video.test.ts tests/outbox-policy.test.ts tests/system-readiness.test.ts tests/tenant-connection.test.ts tests/directory-search.test.ts tests/ownership-policy.test.ts tests/request-validation.test.ts tests/integration/tenant-flows.test.mjs tests/account-access.test.ts"
   },
   "dependencies": {
-    "firebase": "^11.10.0",
-    "firebase-admin": "^13.4.0",
-    "next": "^15.5.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
     "livekit-client": "^2.15.0",
-    "livekit-server-sdk": "^2.13.0"
+    "livekit-server-sdk": "^2.13.0",
+    "next": "^16.5.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "firebase-tools": "^16.0.1",
     "typescript": "^5.9.0"
   }
 }

@@ -3,6 +3,7 @@ import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {canRetryOutbox,providerFailureStatus} from '@/lib/outbox-policy';
+import {sendResendMessage} from '@/lib/resend-provider';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 async function idFrom(req:NextRequest){
@@ -44,7 +45,7 @@ export async function POST(req:NextRequest){
   });
   if(!message)return reply({error:'Mensagem não está pronta para envio'},409);
   try{
-   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify({from,to:[message.to],subject:message.subject,text:message.text})});
+   const response=await sendResendMessage({apiKey,from,id,...message});
    if(!response.ok){const status=providerFailureStatus(response.status);await ref.update({status,error:'Provedor HTTP '+response.status,failedAt:FieldValue.serverTimestamp()});return reply({error:status==='unknown'?'Resultado incerto. Confira o provedor antes de repetir.':'Provedor recusou o envio'},502);}
    const sent=await response.json() as {id?:string};
    await ref.update({status:'sent',providerId:sent.id??null,sentAt:FieldValue.serverTimestamp(),error:FieldValue.delete()});

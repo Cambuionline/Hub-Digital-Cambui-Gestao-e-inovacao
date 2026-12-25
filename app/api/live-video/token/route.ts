@@ -3,6 +3,7 @@ import {AccessToken} from 'livekit-server-sdk';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireMember} from '@/lib/member-guard';
 import {requireSuperadmin} from '@/lib/admin-guard';
+import {videoTokenSeconds} from '@/lib/tenant-video';
 export const runtime='nodejs';
 const reply=(data:object,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(req:NextRequest){
@@ -22,9 +23,11 @@ export async function POST(req:NextRequest){
    if(!enrollment.exists||enrollment.get('status')!=='registered')return reply({error:'Inscrição confirmada necessária para participar'},403);
   }
   const host=process.env.LIVEKIT_URL??'',key=process.env.LIVEKIT_API_KEY??'',secret=process.env.LIVEKIT_API_SECRET??'';
-  if(!/^wss:\/\/[^\s]+$/.test(host)||!key||!secret)return reply({error:'Vídeo nativo aguardando configuração do provedor LiveKit'},503);
+  let url:URL;try{url=new URL(host);}catch{return reply({error:'Vídeo nativo aguardando configuração do provedor LiveKit'},503);}
+  if(url.protocol!=='wss:'||url.username||url.password||url.search||url.hash||!key||!secret)return reply({error:'Vídeo nativo aguardando configuração do provedor LiveKit'},503);
+  const ttl=videoTokenSeconds(end,Date.now());if(ttl<1)return reply({error:'Sessão encerrada'},403);
   const roomName='hub-'+body.room+'-'+session.id;
-  const token=new AccessToken(key,secret,{identity:member.uid,name:manager?'Gestor':member.email??'Participante',ttl:'30m'});
+  const token=new AccessToken(key,secret,{identity:member.uid,name:manager?'Gestor':'Participante',ttl});
   token.addGrant({roomJoin:true,room:roomName,canPublish:!!manager,canPublishData:!!manager,canSubscribe:true});
   return reply({serverUrl:host,token:await token.toJwt(),roomName,role:manager?'presenter':'viewer',title:String(session.get('title')??'Atividade')});
  }catch(e){console.error('video token issue',e);return reply({error:'Não foi possível autorizar a transmissão'},503)}
