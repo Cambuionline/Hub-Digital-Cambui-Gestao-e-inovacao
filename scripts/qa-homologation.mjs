@@ -44,11 +44,22 @@ const env={...process.env,NEXT_TELEMETRY_DISABLED:'1',
  NEXT_PUBLIC_HUB_USE_AUTH_EMULATOR:'true',HUB_TENANT_VIDEO_ENABLED:'true',
  LIVEKIT_URL:'wss://livekit.example.invalid',LIVEKIT_API_KEY:'synthetic-qa-key',LIVEKIT_API_SECRET:'synthetic-qa-secret-at-least-32-characters',
  RESEND_API_KEY:'',HUB_EMAIL_FROM:'',CLOUDINARY_API_KEY:'',CLOUDINARY_API_SECRET:'',CLOUDINARY_CLOUD_NAME:'',CRON_SECRET:''};
-const server=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','--webpack','--hostname','127.0.0.1','--port','3219'],{env,stdio:'inherit'});
+const mode=process.env.HUB_QA_PRODUCTION==='true'?['start']:['dev','--webpack'];
+const server=spawn(process.execPath,['node_modules/next/dist/bin/next',...mode,'--hostname','127.0.0.1','--port','3219'],{env,stdio:'inherit'});
 try{
+ if(process.env.HUB_QA_LIVEKIT==='true'){
+  let livekitReady=false;
+  for(let i=0;i<60;i++){
+   try{await fetch('http://127.0.0.1:17880/',{signal:AbortSignal.timeout(1000)});livekitReady=true;break;}catch{}
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  if(!livekitReady)throw Error('LiveKit local indisponível na porta 17880');
+ }
  let ready=false;
  for(let i=0;i<90;i++){if(server.exitCode!==null)throw Error('Servidor encerrado');try{ready=(await fetch('http://127.0.0.1:3219/api/health')).ok;}catch{}if(ready)break;await new Promise(r=>setTimeout(r,1000));}
  if(!ready)throw Error('Servidor local indisponível');
+ const readiness=spawnSync(process.execPath,['scripts/check-local-readiness.mjs','http://127.0.0.1:3219'],{env,stdio:'inherit',timeout:70000});
+ if(readiness.status!==0)throw Error('Verificação local de saúde falhou');
  const pattern=process.env.HUB_QA_TEST_PATTERN;
  const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs'],{env,stdio:'inherit'});
  const code=await new Promise((resolve,reject)=>{tests.once('error',reject);tests.once('exit',resolve);});

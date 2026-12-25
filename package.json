@@ -5,6 +5,9 @@
   "scripts": {
     "prebuild": "node scripts/check-firebase-project.mjs && node scripts/probe-firebase-access.mjs",
     "dev": "next dev --webpack",
+    "build:qa": "node scripts/build-qa.mjs",
+    "test:qa:production": "node scripts/run-qa-production.mjs",
+    "check:local": "node scripts/check-local-readiness.mjs",
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",

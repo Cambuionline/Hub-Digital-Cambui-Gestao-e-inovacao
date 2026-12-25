@@ -15,6 +15,7 @@ const homeLabels:Record<HomeText,string>={eyebrow:'Chamada superior',title:'Tít
 export default function SiteSettingsManager({user}:{user:User}){
  const [tab,setTab]=useState<Tab>('features'),[draft,setDraft]=useState<SiteSettings>(defaultSettings);
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [recovery,setRecovery]=useState(false);
  const [page,setPage]=useState<PageKey>('home'),[health,setHealth]=useState<Record<string,unknown>|null>(null);
  const [audit,setAudit]=useState<Audit[]>([]),[cursor,setCursor]=useState<string|null>(null);
  const [previews,setPreviews]=useState<Record<string,string>>({});
@@ -26,7 +27,7 @@ export default function SiteSettingsManager({user}:{user:User}){
  }
  async function reload(){
   setBusy(true);setMessage('');
-  try{const d=await request('/api/site-settings?admin=1');setDraft(d.settings);setReady(true);setPreviews({});}
+  try{const d=await request('/api/site-settings?admin=1');setDraft(d.settings);setRecovery(d.recoveryRequired===true);setReady(true);setPreviews({});}
   catch(e){setMessage(e instanceof Error?e.message:'Falha na consulta.');}
   finally{setBusy(false);}
  }
@@ -53,7 +54,7 @@ export default function SiteSettingsManager({user}:{user:User}){
   setBusy(true);setMessage('');
   try{
    const d=await request('/api/site-settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});
-   setDraft(d.settings);setMessage('Configurações publicadas.');window.dispatchEvent(new Event('site-settings-updated'));
+   setDraft(d.settings);setRecovery(false);setMessage('Configurações publicadas.');window.dispatchEvent(new Event('site-settings-updated'));
   }catch(e){setMessage(e instanceof Error?e.message:'Falha ao publicar.');}
   finally{setBusy(false);}
  }
@@ -69,6 +70,7 @@ export default function SiteSettingsManager({user}:{user:User}){
    {(Object.keys(tabs) as Tab[]).map(t=><button key={t} type="button" aria-pressed={tab===t} onClick={()=>{setTab(t);setMessage('');}}>{tabs[t]}</button>)}
   </nav>
   <p role="status">{message}</p>
+  {recovery&&<p role="alert">A configuração armazenada é inválida. Revise a configuração de recuperação, com módulos desativados, antes de publicar.</p>}
   {tab==='features'&&<section><h3>Funcionalidades</h3><p>A desativação suspende o acesso ao módulo para todos os participantes.</p>
    {(Object.keys(features) as Feature[]).map(k=><p key={k}><label><input type="checkbox" checked={draft.features[k]} disabled={!ready||busy} onChange={e=>update('features',{...draft.features,[k]:e.target.checked})}/> {features[k]}</label></p>)}
   </section>}

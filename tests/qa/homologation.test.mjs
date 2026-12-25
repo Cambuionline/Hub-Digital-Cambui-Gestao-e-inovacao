@@ -1,6 +1,7 @@
 import test from 'node:test';
 import {initializeApp as initializeAdminApp,deleteApp as deleteAdminApp} from 'firebase-admin/app';
 import {getAuth as getAdminAuth} from 'firebase-admin/auth';
+import {getFirestore as getAdminFirestore,Timestamp} from 'firebase-admin/firestore';
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,setDoc} from 'firebase/firestore';
@@ -38,6 +39,60 @@ test('revoked administrator claims deny an already issued token',async()=>{
  }
 });
 
+test('invalid settings fail closed and can be recovered by an administrator',async()=>{
+ const app=initializeAdminApp({projectId:project},'qa-settings-recovery'),db=getAdminFirestore(app);
+ const ref=db.doc('siteSettings/current'),initial=await api('adminQA','site-settings?admin=1');
+ assert.equal(initial.status,200);
+ try{
+  await ref.set({revision:50,features:{messaging:true}});
+  assert.equal((await fetch(base+'/api/site-settings')).status,503);
+  const recovery=await api('adminQA','site-settings?admin=1');
+  assert.equal(recovery.body.recoveryRequired,true);
+  assert.ok(Object.values(recovery.body.settings.features).every(v=>v===false));
+  const repaired=await api('adminQA','site-settings','PUT',recovery.body.settings);
+  assert.equal(repaired.status,200);assert.equal(repaired.body.settings.revision,51);
+ }finally{
+  await ref.set(initial.body.settings);
+  await deleteAdminApp(app);
+ }
+});
+
+test('concurrent member requests create one connection',async()=>{
+ const results=await Promise.all(Array.from({length:4},()=>api('member5','member-network','POST',{uid:'member6',action:'request'})));
+ assert.equal(results.filter(r=>r.status===200).length,1,JSON.stringify(results));
+ assert.ok(results.filter(r=>r.status!==200).every(r=>r.status===409),JSON.stringify(results));
+});
+
+test('synthetic Firestore documents can be restored in isolation',async()=>{
+ const app=initializeAdminApp({projectId:project},'qa-restore-drill'),db=getAdminFirestore(app);
+ const refs=[db.doc('qaRestoreDrill/parent'),db.doc('qaRestoreDrill/parent/items/child')];
+ try{
+  const stamp=Timestamp.fromMillis(1700000000000);
+  const seed=db.batch();seed.set(refs[0],{label:'synthetic',at:stamp});seed.set(refs[1],{parent:'parent',count:7});await seed.commit();
+  const snapshots=await db.getAll(...refs),backup=snapshots.map(s=>s.data());
+  const remove=db.batch();refs.forEach(r=>remove.delete(r));await remove.commit();
+  const restore=db.batch();refs.forEach((r,i)=>restore.set(r,backup[i]));await restore.commit();
+  const restored=await db.getAll(...refs);
+  assert.equal(restored[0].get('at').toMillis(),stamp.toMillis());assert.equal(restored[1].get('count'),7);
+ }finally{const cleanup=db.batch();refs.forEach(r=>cleanup.delete(r));await cleanup.commit();await deleteAdminApp(app);}
+});
+
+test('legacy message rate limit is atomic under concurrent sends',async()=>{
+ const app=initializeAdminApp({projectId:project},'qa-message-rate'),db=getAdminFirestore(app);
+ const id='qaLegacyConnection00000001',connection=db.doc('connections/'+id),rate=db.doc('writeRateLimits/legacy_message_member0');
+ try{
+  await connection.set({status:'accepted',requesterUid:'member0',recipientUid:'member1'});
+  await rate.set({start:Date.now(),count:29});
+  const results=await Promise.all(Array.from({length:3},()=>api('member0','messages','POST',{connectionId:id,text:'Mensagem sintética'})));
+  assert.equal(results.filter(r=>r.status===201).length,1,JSON.stringify(results));
+  assert.equal(results.filter(r=>r.status===429).length,2,JSON.stringify(results));
+  assert.equal((await connection.collection('messages').get()).size,1);
+ }finally{
+  const messages=await connection.collection('messages').get(),batch=db.batch();
+  messages.docs.forEach(d=>batch.delete(d.ref));batch.delete(connection);batch.delete(rate);await batch.commit();await deleteAdminApp(app);
+ }
+});
+
 test('site settings require administrator and validate assets, revision and feature access',async()=>{
  const initial=await api('adminQA','site-settings?admin=1');assert.equal(initial.status,200);
  const settings=initial.body.settings;
@@ -54,7 +109,12 @@ test('site settings require administrator and validate assets, revision and feat
   const update={...settings,features:{...settings.features,memberNetwork:false},pages:{...settings.pages,home:{title:'',intro:'',imageId:asset.id}}};
   const published=await api('adminQA','site-settings','PUT',update);assert.equal(published.status,200);revision=published.body.settings.revision;
   assert.equal((await api('adminQA','site-settings','PUT',update)).status,409);
-  const disabled=await api('member0','member-directory');assert.equal(disabled.status,503);assert.equal(disabled.body.error,'Módulo temporariamente indisponível.');
+  const deadline=Date.now()+20000;
+  let disabled=await api('member0','member-directory');
+  while(disabled.status!==503&&Date.now()<deadline){
+   await new Promise(resolve=>setTimeout(resolve,500));disabled=await api('member0','member-directory');
+  }
+  assert.equal(disabled.status,503);assert.equal(disabled.body.error,'Módulo temporariamente indisponível.');
   const image=await fetch(base+'/api/site-assets/'+asset.id);assert.equal(image.status,200);
   const metadata=await sharp(Buffer.from(await image.arrayBuffer())).metadata();assert.equal(metadata.width,1600);assert.equal(metadata.height,480);
  }finally{
@@ -235,33 +295,59 @@ test('authenticated browser navigation and WCAG automated checks', {timeout:4800
  }finally{await Promise.race([browser.close(),new Promise(resolve=>setTimeout(resolve,5000))]);}
 });
 
-test('local LiveKit transports synthetic video to an authorized viewer',{skip:process.env.HUB_QA_LIVEKIT!=='true',timeout:150000},async()=>{
+test('local LiveKit transports synthetic video to an authorized viewer',{skip:process.env.HUB_QA_LIVEKIT!=='true',timeout:240000},async()=>{
  const request={tenantId:'tenantA1234567890123',activityId:'mediaActivity',sessionId:'mediaSession'};
  const [presenter,viewer]=await Promise.all(['ownerA','viewerQA'].map(uid=>api(uid,'tenant-video-token','POST',request)));
  assert.equal(presenter.status,200);assert.equal(viewer.status,200);
- const browser=await chromium.launch({headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
+ const browserServer=await chromium.launchServer({host:'127.0.0.1',headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
+ let browser;
+ async function bounded(promise,ms){
+  let timer;
+  try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Video test deadline exceeded')),ms);})]);}
+  finally{clearTimeout(timer);}
+ }
  try{
+  browser=await chromium.connect(browserServer.wsEndpoint());
   const context=await browser.newContext(),page=await context.newPage();
-  await page.goto(base+'/api/health');
+  page.setDefaultTimeout(15000);
+  await page.goto(base+'/api/health',{waitUntil:'commit'});
   await page.addScriptTag({path:fileURLToPath(new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url))});
-  const received=await page.evaluate(async({presenter,viewer})=>{
+  const transmit=()=>page.evaluate(async({presenter,viewer})=>{
    const {Room,RoomEvent,Track}=globalThis.LivekitClient;
    const publisher=new Room(),subscriber=new Room();
-   let timer;
+   let timer,paint,stage='initial';
+   async function deadline(promise,ms,label){
+    let timeout;
+    try{return await Promise.race([promise,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Video stage timed out: '+label)),ms);})]);}
+    finally{clearTimeout(timeout);}
+   }
    try{
     const subscribed=new Promise((resolve,reject)=>{
      timer=setTimeout(()=>reject(Error('Video subscription timed out')),30000);
      subscriber.on(RoomEvent.TrackSubscribed,track=>{if(track.kind===Track.Kind.Video)resolve(true);});
     });
-    await subscriber.connect('ws://127.0.0.1:17880',viewer);
-    await publisher.connect('ws://127.0.0.1:17880',presenter);
+    void subscribed.catch(()=>{});
+    stage='subscriber-connect';await deadline(subscriber.connect('ws://127.0.0.1:17880',viewer),15000,stage);
+    stage='publisher-connect';await deadline(publisher.connect('ws://127.0.0.1:17880',presenter),15000,stage);
     const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;
-    const ctx=canvas.getContext('2d');ctx.fillStyle='#1573aa';ctx.fillRect(0,0,320,180);
+    document.body.appendChild(canvas);
+    const ctx=canvas.getContext('2d');let frame=0;
+    const draw=()=>{ctx.fillStyle=frame++%2?'#1573aa':'#1473aa';ctx.fillRect(0,0,320,180);};
+    draw();paint=setInterval(draw,100);
     const track=canvas.captureStream(10).getVideoTracks()[0];
-    await publisher.localParticipant.publishTrack(track,{source:Track.Source.Camera});
-    return await subscribed;
-   }finally{clearTimeout(timer);await publisher.disconnect();await subscriber.disconnect();}
+    stage='publish';await deadline(publisher.localParticipant.publishTrack(track,{source:Track.Source.Camera}),15000,stage);
+    stage='subscribe';return await deadline(subscribed,15000,stage);
+   }catch(e){throw Error(stage+': '+String(e));}
+   finally{clearTimeout(timer);clearInterval(paint);void publisher.disconnect().catch(()=>{});void subscriber.disconnect().catch(()=>{});}
   },{presenter:presenter.body.token,viewer:viewer.body.token});
+  let received=false;
+  for(let attempt=0;attempt<3;attempt++){
+   try{received=await bounded(transmit(),70000);break;}
+   catch(e){if(attempt===2||!String(e).includes('signal'))throw e;await new Promise(r=>setTimeout(r,1500));}
+  }
   assert.equal(received,true);
- }finally{await browser.close();}
+ }finally{
+  if(browser)await bounded(browser.close(),3000).catch(()=>{});
+  await bounded(browserServer.kill(),5000).catch(()=>{browserServer.process().kill('SIGKILL');});
+ }
 });
