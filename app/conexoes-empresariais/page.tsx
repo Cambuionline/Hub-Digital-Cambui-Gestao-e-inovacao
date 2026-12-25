@@ -16,7 +16,7 @@ export default function Page(){
   if(!live)return;setUser(u);setOrgs([]);setTenant('');
   if(!u||!u.emailVerified){setNotice('Entre com uma conta verificada.');return;}
   try{const token=await u.getIdToken(),r=await fetch('/api/tenant-memberships',{headers:{Authorization:'Bearer '+token},cache:'no-store'});const d=await r.json() as {organizations?:Organization[];error?:string};if(!r.ok)throw Error(d.error??'Consulta indisponível.');
-   if(live){const list=d.organizations??[];setOrgs(list);setTenant(list[0]?.id??'');setNotice(list.length?'':'Nenhuma organização ativa.');}
+   if(live){const list=d.organizations??[];setOrgs(list);setTenant(list[0]?.id??'');setNotice('');}
   }catch(e){if(live)setNotice(e instanceof Error?e.message:'Consulta indisponível.');}
  });return()=>{live=false;stop();};},[]);
  const org=orgs.find(o=>o.id===tenant);
