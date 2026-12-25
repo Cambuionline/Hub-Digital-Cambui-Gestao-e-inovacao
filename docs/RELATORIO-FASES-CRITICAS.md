@@ -18,7 +18,7 @@ Testes locais de perfis bloqueados, regras Firestore, permissões de vídeo e co
 
 ## Gravações e acessibilidade
 
-A navegação autenticada passou na verificação automatizada WCAG. A revisão manual continua necessária. A tentativa de gravação e recuperação pelo navegador não concluiu; foi ajustada a espera pela hidratação do login no teste. O armazenamento compartilhado exige bucket privado configurado e revisão de permissões, CORS, retenção e avisos de privacidade.
+A navegação autenticada passou na verificação automatizada WCAG. A revisão manual continua necessária. O teste sintético conectou o vídeo, iniciou a gravação e confirmou o salvamento local. A recuperação pela biblioteca ainda não concluiu no navegador. O teste foi ajustado para abrir a biblioteca em outra aba do mesmo contexto. O armazenamento compartilhado exige bucket privado configurado e revisão de permissões, CORS, retenção e avisos de privacidade.
 
 ## Operação
 

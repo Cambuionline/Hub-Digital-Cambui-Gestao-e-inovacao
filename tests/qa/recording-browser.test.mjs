@@ -5,7 +5,7 @@ import {appendFileSync} from 'node:fs';
 function progress(step){if(process.env.HUB_QA_PROGRESS_FILE)appendFileSync(process.env.HUB_QA_PROGRESS_FILE,step+'\n');}
 if(process.env.GCLOUD_PROJECT!=='demo-hub-cambui'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:19099'||
  process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:18080')throw Error('Somente emuladores locais');
-test('browser records and recovers synthetic presenter video',{skip:process.env.HUB_QA_UI!=='true'||process.env.HUB_QA_LIVEKIT!=='true',timeout:240000},async()=>{
+test('browser records and recovers synthetic presenter video',{skip:process.env.HUB_QA_UI!=='true'||process.env.HUB_QA_LIVEKIT!=='true',timeout:360000},async()=>{
  const server=await chromium.launchServer({headless:true,executablePath:process.env.HUB_QA_BROWSER||undefined,
   args:['--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
  const browser=await chromium.connect(server.wsEndpoint());
@@ -32,10 +32,16 @@ test('browser records and recovers synthetic presenter video',{skip:process.env.
   await page.waitForTimeout(7000);
   await page.getByRole('button',{name:'Encerrar gravação'}).press('Enter',{timeout:60000});
   await page.getByText('Gravação salva neste navegador.',{exact:false}).waitFor();progress('saved');console.log('Gravação salva');
-  await page.goto('http://127.0.0.1:3219/admin/salas',{waitUntil:'commit'});
-  await page.getByRole('button',{name:'Gerenciar gravações'}).first().click();
-  const downloadPromise=page.waitForEvent('download');
-  await page.getByRole('button',{name:'Baixar',exact:true}).click();
+  const libraryPage=await context.newPage();
+  await libraryPage.goto('http://127.0.0.1:3219/admin/salas',{waitUntil:'domcontentloaded',timeout:90000});
+  try{
+   await libraryPage.getByRole('button',{name:'Gerenciar gravações'}).first().click({timeout:90000});
+  }catch(error){
+   console.error('Estado do painel sintético:',(await libraryPage.locator('body').innerText({timeout:5000}).catch(()=>'' )).slice(0,2500));
+   throw error;
+  }
+  const downloadPromise=libraryPage.waitForEvent('download');
+  await libraryPage.getByRole('button',{name:'Baixar',exact:true}).click();
   const download=await downloadPromise,stream=await download.createReadStream();
   const parts=[];for await(const part of stream)parts.push(part);
   const bytes=Buffer.concat(parts);

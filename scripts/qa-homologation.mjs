@@ -71,7 +71,7 @@ try{
  }
  if(!readyChecks)throw Error('Verificação local de saúde falhou');
  const pattern=process.env.HUB_QA_TEST_PATTERN;
- const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs','tests/qa/security-adversarial.test.mjs','tests/qa/recordings.test.mjs','tests/qa/recording-browser.test.mjs'],{env,stdio:'inherit'});
+ const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-force-exit','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs','tests/qa/security-adversarial.test.mjs','tests/qa/recordings.test.mjs','tests/qa/recording-browser.test.mjs'],{env,stdio:'inherit'});
  const code=await new Promise((resolve,reject)=>{tests.once('error',reject);tests.once('exit',resolve);});
  if(code!==0)process.exitCode=1;
 }finally{
