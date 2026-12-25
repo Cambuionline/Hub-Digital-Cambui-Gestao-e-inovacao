@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {onAuthStateChanged,signOut,type User} from 'firebase/auth';
 import {createFirebaseClient} from '@/lib/firebase';
 import SystemReadiness from '@/components/system-readiness';
+import MemberNavigation from '@/components/member-navigation';
 type AdminData={uid:string;email:string;role:string};
 type Organization={id:string;name:string;type:string;ownerEmail:string;status:string};
 type PendingUser={uid:string;displayName:string;email:string;roleRequested:string;status:string};
@@ -55,7 +56,7 @@ export default function Admin(){const [status,setStatus]=useState('Validando ide
  async function sendEmail(id:string){if(!user||!window.confirm('Confirma o envio desta mensagem?'))return;setWorking(id);setEmailError('');try{const token=await user.getIdToken();const response=await fetch('/api/admin/email-outbox',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({id})});const result=await response.json() as {error?:string};if(!response.ok)throw Error(result.error??'Falha no envio');await loadEmails()}catch(e){setEmailError(e instanceof Error?e.message:'Falha no envio')}finally{setWorking('')}}
  return (
   <main className="admin-shell"><div className="admin-panel">
-   <div className="eyebrow dark">ÁREA RESTRITA</div><h1>Painel Gestor</h1>
+   {data&&<MemberNavigation/>}<div className="eyebrow dark">ÁREA RESTRITA</div><h1>Painel Gestor</h1>
    {data ? <>
     <p>Identidade administrativa validada pelo servidor.</p>
     <div className="admin-detail"><strong>Conta:</strong> {data.email}<br/><strong>Perfil:</strong> Superadministrador</div>
