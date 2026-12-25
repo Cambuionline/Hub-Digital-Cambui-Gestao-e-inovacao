@@ -14,7 +14,7 @@ const users=['ownerA','ownerB','viewerQA',...Array.from({length:8},(_,i)=>'membe
 const batch=db.batch();
 for(const uid of users){
  await auth.createUser({uid,email:uid.toLowerCase()+'@example.invalid',password,emailVerified:true});
- batch.set(db.collection('users').doc(uid),{status:'approved',displayName:uid,disabled:false});
+ batch.set(db.collection('users').doc(uid),{status:'approved',displayName:uid,email:uid.toLowerCase()+'@example.invalid',roleRequested:'usuario',disabled:false});
  const tenant=uid==='ownerB'?'tenantB1234567890123':'tenantA1234567890123';
  batch.set(db.doc('tenants/'+tenant+'/members/'+uid),{uid,tenantId:tenant,role:uid.startsWith('owner')?'owner':'member',status:'active'});
 }
