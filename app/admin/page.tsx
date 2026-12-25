@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {onAuthStateChanged,signOut,type User} from 'firebase/auth';
 import {createFirebaseClient} from '@/lib/firebase';
+import SystemReadiness from '@/components/system-readiness';
 type AdminData={uid:string;email:string;role:string};
 type Organization={id:string;name:string;type:string;ownerEmail:string;status:string};
 type PendingUser={uid:string;displayName:string;email:string;roleRequested:string;status:string};
@@ -61,7 +62,7 @@ export default function Admin(){const [status,setStatus]=useState('Validando ide
     <nav aria-label="Módulos do Painel Gestor" style={{display:'flex',gap:8,flexWrap:'wrap',margin:'22px 0'}}>
     {([{id:'overview',label:'Visão geral'},{id:'users',label:'Solicitações de perfis'},{id:'profiles',label:'Todos os perfis'},{id:'inbox',label:'Mensagens'+((inboxUnreadGlobal??inboxUnread)?' ('+(inboxUnreadGlobal??inboxUnread)+')':'')},{id:'organizations',label:'Empresas e instituições'},{id:'publish',label:'Publicar'},{id:'manage',label:'Eventos e inscrições'},{id:'emails',label:'Comunicações'}] as const).map(tab=><button key={tab.id} type="button" aria-current={activeTab===tab.id?'page':undefined} onClick={()=>{setActiveTab(tab.id);if(tab.id==='emails')void loadEmails();if(tab.id==='profiles')void loadProfiles();if(tab.id==='inbox'&&user){setInboxNewAlert('');void loadInbox(user);void loadProfiles()}}} style={{padding:'11px 15px',borderRadius:10,border:'1px solid #d3d9e5',background:activeTab===tab.id?'#d0a65c':'#f5f7fb',color:'#17243d',fontWeight:activeTab===tab.id?700:500,cursor:'pointer'}}>{tab.label}</button>)}
     </nav>
-    {activeTab==='overview'&&<section aria-label="Resumo administrativo"><h2>Visão geral</h2><p>Selecione um módulo acima para administrar o HUB Digital Cambuí.</p><div className="admin-modules"><span>Perfis aguardando análise: {items.length}</span><span>Organizações aguardando análise: {organizations.length}</span><span>Publicações cadastradas: {published.length}</span></div></section>}
+    {activeTab==='overview'&&<section aria-label="Resumo administrativo"><h2>Visão geral</h2><p>Selecione um módulo acima para administrar o HUB Digital Cambuí.</p><div className="admin-modules"><span>Perfis aguardando análise: {items.length}</span><span>Organizações aguardando análise: {organizations.length}</span><span>Publicações cadastradas: {published.length}</span></div>{user&&<SystemReadiness user={user}/>}</section>}
 
     {activeTab==='users'&&<section aria-label="Gestão de usuários"><h2>Solicitações de perfis</h2>
      <p>Analise os cadastros enviados pelos participantes. A aprovação não concede acesso administrativo.</p>
