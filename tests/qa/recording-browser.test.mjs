@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chromium} from '@playwright/test';
+import {chromium,expect} from '@playwright/test';
 import {appendFileSync} from 'node:fs';
 function progress(step){if(process.env.HUB_QA_PROGRESS_FILE)appendFileSync(process.env.HUB_QA_PROGRESS_FILE,step+'\n');}
 if(process.env.GCLOUD_PROJECT!=='demo-hub-cambui'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:19099'||
@@ -17,6 +17,7 @@ test('browser records and recovers synthetic presenter video',{skip:process.env.
    await route.fulfill({response,json:response.ok()?{...data,serverUrl:'ws://127.0.0.1:17880'}:data});
   });
   progress('login');await page.goto('http://127.0.0.1:3219/login',{waitUntil:'commit'});
+  await expect(page.getByRole('button',{name:'Entrar',exact:true})).toBeEnabled({timeout:60000});
   await page.getByLabel('E-mail').fill('adminqa@example.invalid');
   await page.getByLabel('Senha').fill('Synthetic-QA-Password-2026!');
   await page.getByRole('button',{name:'Entrar',exact:true}).click({noWaitAfter:true});

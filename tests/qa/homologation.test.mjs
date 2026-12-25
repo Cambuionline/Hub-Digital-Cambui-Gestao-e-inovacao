@@ -310,3 +310,42 @@ test('local LiveKit transports synthetic video to an authorized viewer',{skip:pr
   HUB_QA_PRESENTER_TOKEN:presenter.body.token,HUB_QA_VIEWER_TOKEN:viewer.body.token}});
  assert.match(result.stdout,/PASS: quadros de vídeo recebidos/);
 });
+
+test('four simultaneous room reservations publish atomically and keep access scoped',{timeout:120000},async()=>{
+ // The earlier synthetic transport fixture occupies room 1 during this window.
+ const fixture=await api('adminQA','admin/live-rooms','DELETE',{room:'sala-1',id:'qaNativeSession'});
+ assert.equal(fixture.status,200);
+ const start=new Date(Date.now()+180000).toISOString(),end=new Date(Date.now()+3600000).toISOString();
+ const reservations=[];
+ try{
+  const results=await Promise.all([1,2,3,4].map(n=>api('adminQA','admin/live-rooms','POST',{
+   room:'sala-'+n,title:'Reserva sintética '+n,kind:'live',start,end,capacity:2
+  })));
+  for(let i=0;i<results.length;i++){
+   const r=results[i];assert.equal(r.status,201,JSON.stringify(r.body));
+   assert.ok(r.body.session.announcementId);
+   reservations.push({room:'sala-'+(i+1),id:r.body.session.id,announcementId:r.body.session.announcementId});
+  }
+  const conflict=await api('adminQA','admin/live-rooms','POST',{room:'sala-1',title:'Conflito sintético',kind:'live',start,end});
+  assert.equal(conflict.status,409);
+  const agenda=await api('member0','announcements');
+  assert.equal(agenda.status,200);
+  for(const r of reservations)assert.ok(agenda.body.items.some(a=>a.id===r.announcementId&&a.room===r.room&&a.sessionId===r.id));
+  const enroll=await api('member0','enrollments','POST',{announcementId:reservations[0].announcementId});
+  assert.equal(enroll.status,201);
+  const denied=await api('member0','live-video/token','POST',reservations[1]);
+  assert.equal(denied.status,403);
+  const allowed=await api('member0','live-video/token','POST',reservations[0]);
+  assert.equal(allowed.status,200);
+  const verifier=new TokenVerifier('synthetic-qa-key','synthetic-qa-secret-at-least-32-characters');
+  const grants=await Promise.all(reservations.map(async r=>{
+   const t=await api('adminQA','live-video/token','POST',r);assert.equal(t.status,200);return (await verifier.verify(t.body.token)).video.room;
+  }));
+  assert.equal(new Set(grants).size,4);
+  const cancelled=await api('adminQA','admin/announcements','DELETE',{id:reservations[0].announcementId});
+  assert.equal(cancelled.status,200);
+  assert.equal((await api('member0','live-video/token','POST',reservations[0])).status,404);
+ }finally{
+  for(const r of reservations)await api('adminQA','admin/live-rooms','DELETE',r).catch(()=>{});
+ }
+});

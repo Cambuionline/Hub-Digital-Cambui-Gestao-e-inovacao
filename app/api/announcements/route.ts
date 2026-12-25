@@ -1,9 +1,9 @@
 import {safeInternalPath} from '@/lib/safe-internal-path';
 import {validatePublicationDates,type PublicationKind} from '@/lib/publication-dates';
 import {NextRequest,NextResponse} from 'next/server';
-import {FieldValue} from 'firebase-admin/firestore';
+import {FieldValue,FieldPath} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {provisionLiveRoom} from '@/lib/livekit-room-provision';
 export const runtime='nodejs';
@@ -14,9 +14,25 @@ export async function GET(req:NextRequest){
  try{
  const member=await requireMember(req);
  if(!member)return NextResponse.json({error:'Autenticação necessária'},{status:401});
- const snap=await adminDb().collection('hub_announcements').where('status','==','published').limit(100).get();
- const items=snap.docs.map(d=>({id:d.id,kind:d.get('kind') as Kind,title:d.get('title')??'',description:d.get('description')??'',href:safeInternalPath(d.get('href'))??'/',room:d.get('room')??null,startAt:d.get('startAt')??null,endAt:d.get('endAt')??null,startDate:d.get('startDate')??null,endDate:d.get('endDate')??null,deadline:d.get('deadline')??null,capacity:d.get('capacity')??null,registeredCount:d.get('registeredCount')??0,waitlistCount:d.get('waitlistCount')??0,createdAt:d.get('createdAt')?.toDate?.()?.toISOString?.()??null})).sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??''));
- return NextResponse.json({items},{headers:{'Cache-Control':'no-store'}});
+ const cursor=req.nextUrl.searchParams.get('cursor');
+ if(cursor&&!/^[A-Za-z0-9_-]{1,150}$/.test(cursor))return NextResponse.json({error:'Cursor inválido'},{status:400});
+ const collection=adminDb().collection('hub_announcements');
+ let query=collection.orderBy('createdAt','desc').orderBy(FieldPath.documentId(),'desc').limit(100);
+ if(cursor){
+  const anchor=await collection.doc(cursor).get();
+  if(!anchor.exists||!anchor.get('createdAt'))return NextResponse.json({error:'Atualize a agenda para continuar'},{status:400});
+  query=query.startAfter(anchor);
+ }
+ const snap=await query.get();
+ const selected=[];let consumed=0;
+ for(const doc of snap.docs){
+  consumed++;
+  if(doc.get('status')==='published')selected.push(doc);
+  if(selected.length===50)break;
+ }
+ const nextCursor=consumed>0&&(consumed<snap.size||snap.size===100)?snap.docs[consumed-1].id:null;
+ const items=selected.map(d=>({id:d.id,kind:d.get('kind') as Kind,title:d.get('title')??'',description:d.get('description')??'',href:safeInternalPath(d.get('href'))??'/',room:d.get('room')??null,sessionId:d.get('sessionId')??null,startAt:d.get('startAt')??null,endAt:d.get('endAt')??null,startDate:d.get('startDate')??null,endDate:d.get('endDate')??null,deadline:d.get('deadline')??null,capacity:d.get('capacity')??null,registeredCount:d.get('registeredCount')??0,waitlistCount:d.get('waitlistCount')??0,createdAt:d.get('createdAt')?.toDate?.()?.toISOString?.()??null}));
+ return NextResponse.json({items,nextCursor},{headers:{'Cache-Control':'private, no-store'}});
  }catch{return NextResponse.json({error:'Falha ao consultar publicações'},{status:503})}
 }
 export async function POST(req:NextRequest){

@@ -5,6 +5,8 @@ import {FieldValue} from 'firebase-admin/firestore';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {adminDb} from '@/lib/firestore-admin';
 import {isAllowedAction} from '@/lib/request-validation';
+import {hubRoomId} from '@/lib/hub-rooms';
+import {cancelRoomReservation,updateRoomAnnouncement} from '@/lib/room-cancellation';
 export const runtime='nodejs';
 const kinds=['event','course','opportunity','workshop','mentoring','incubation','acceleration','meeting','consulting'];
 const validId=(id:unknown):id is string=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(id);
@@ -27,6 +29,11 @@ export async function PATCH(req:NextRequest){
  const validation=validatePublicationDates(body.kind as PublicationKind,body);if(!validation.dates)return NextResponse.json({error:validation.error},{status:400});
  const ref=adminDb().collection('hub_announcements').doc(body.id);
  const old=await ref.get();if(!old.exists||old.get('status')==='deleted')return NextResponse.json({error:'Publicação não encontrada'},{status:404});
+ if(hubRoomId(old.get('room'))&&validId(old.get('sessionId'))){
+  if(body.kind!==old.get('kind')||href!==old.get('href')||validation.dates.startDate!==old.get('startDate')||validation.dates.endDate!==old.get('endDate'))return NextResponse.json({error:'Categoria, destino e período de uma reserva vinculada devem permanecer iguais.'},{status:409});
+  await updateRoomAnnouncement(ref.id,old.get('room'),old.get('sessionId'),title,description,admin.uid);
+  return NextResponse.json({ok:true,id:ref.id},{headers:{'Cache-Control':'no-store'}});
+ }
  await ref.update({kind:body.kind,title,description,href,...validation.dates,updatedBy:admin.uid,updatedAt:FieldValue.serverTimestamp()});
  return NextResponse.json({ok:true,id:ref.id},{headers:{'Cache-Control':'no-store'}});
  }catch{return NextResponse.json({error:'Não foi possível editar publicação'},{status:503})}
@@ -38,6 +45,10 @@ export async function DELETE(req:NextRequest){
  if(!validId(body.id))return NextResponse.json({error:'Identificador inválido'},{status:400});
  const ref=adminDb().collection('hub_announcements').doc(body.id);
  const old=await ref.get();if(!old.exists||old.get('status')==='deleted')return NextResponse.json({error:'Publicação não encontrada'},{status:404});
+ if(hubRoomId(old.get('room'))&&validId(old.get('sessionId'))){
+  const livekit=await cancelRoomReservation(old.get('room'),old.get('sessionId'),admin.uid,ref.id);
+  return NextResponse.json({ok:true,livekit},{headers:{'Cache-Control':'no-store'}});
+ }
  await ref.update({status:'deleted',deletedBy:admin.uid,deletedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
  return NextResponse.json({ok:true},{headers:{'Cache-Control':'no-store'}});
  }catch{return NextResponse.json({error:'Não foi possível excluir publicação'},{status:503})}

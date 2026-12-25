@@ -22,7 +22,15 @@ export async function POST(req:NextRequest){
      const [roomDoc,session]=await Promise.all([tx.get(roomRef),tx.get(sessionRef)]);
      const slots=(roomDoc.get('sessions')??[]) as Slot[];
      const slot=slots.find(s=>s.id===candidate.id&&s.status==='scheduled');
-     if(!slot||!session.exists||session.get('room')!==room.id||session.get('status')!=='scheduled'||session.get('announcementId')||slot.announcementId)return false;
+     if(!slot||!session.exists||session.get('room')!==room.id||session.get('status')!=='scheduled'||slot.announcementId)return false;
+     const linkedId=session.get('announcementId');
+     if(linkedId){
+      if(typeof linkedId!=='string'||!/^[A-Za-z0-9_-]{1,150}$/.test(linkedId))throw Error('REVIEW');
+      const existing=await tx.get(db.collection('hub_announcements').doc(linkedId));
+      if(!existing.exists||existing.get('sessionId')!==slot.id||existing.get('room')!==room.id||existing.get('status')!=='published')throw Error('REVIEW');
+      tx.update(roomRef,{sessions:slots.map(s=>s.id===slot.id?{...s,announcementId:linkedId}:s),updatedAt:FieldValue.serverTimestamp()});
+      return true;
+     }
      const announcementRef=db.collection('hub_announcements').doc('room-'+candidate.id);
      const [existing,registrations]=await Promise.all([tx.get(announcementRef),tx.get(db.collection('hub_live_registrations').where('sessionId','==',candidate.id).limit(401))]);
      if(existing.exists||registrations.size>400)throw Error('REVIEW');

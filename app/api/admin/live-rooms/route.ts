@@ -4,6 +4,7 @@ import {requireSuperadmin} from '@/lib/admin-guard';
 import {adminDb} from '@/lib/firestore-admin';
 import {HUB_ROOMS,roomAnnouncement} from '@/lib/hub-rooms';
 import {provisionLiveRoom} from '@/lib/livekit-room-provision';
+import {cancelRoomReservation} from '@/lib/room-cancellation';
 export const runtime='nodejs';
 const rooms=['sala-1','sala-2','sala-3','sala-4'] as const;
 type Slot={announcementId?:string;id:string;start:string;end:string;title:string;kind:string;url:string;capacity:number|null;status:'scheduled'|'cancelled'};
@@ -47,16 +48,8 @@ export async function DELETE(req:NextRequest){
   const admin=await requireSuperadmin(req);if(!admin)return reply({error:'Acesso restrito'},403);
   const body=await req.json() as {room?:string;id?:string};
   if(!rooms.some(x=>x===body.room)||!body.id||!/^[A-Za-z0-9_-]{1,150}$/.test(body.id))return reply({error:'Agendamento inválido'},400);
-  const db=adminDb(),ref=db.collection('hub_live_rooms').doc(body.room!);
-  await db.runTransaction(async tx=>{
-   const [snap,sessionDoc]=await Promise.all([tx.get(ref),tx.get(db.collection('hub_live_sessions').doc(body.id!))]),items=(snap.get('sessions')??[]) as Slot[];
-   if(!items.some(x=>x.id===body.id&&x.status==='scheduled'))throw new Error('NOT_FOUND');
-   tx.update(ref,{sessions:items.map(x=>x.id===body.id?{...x,status:'cancelled' as const}:x),updatedAt:FieldValue.serverTimestamp()});
-   tx.update(db.collection('hub_live_sessions').doc(body.id!),{status:'cancelled',cancelledBy:admin.uid,cancelledAt:FieldValue.serverTimestamp()});
-   const announcementId=sessionDoc.get('announcementId');
-   if(typeof announcementId==='string')tx.update(db.collection('hub_announcements').doc(announcementId),{status:'cancelled',cancelledAt:FieldValue.serverTimestamp()});
-  });
-  return reply({ok:true});
+  const livekit=await cancelRoomReservation(body.room!,body.id,admin.uid);
+  return reply({ok:true,livekit});
  }catch(e){return reply({error:e instanceof Error&&e.message==='NOT_FOUND'?'Agendamento não encontrado':'Não foi possível cancelar'},e instanceof Error&&e.message==='NOT_FOUND'?404:503)}
 }
 
