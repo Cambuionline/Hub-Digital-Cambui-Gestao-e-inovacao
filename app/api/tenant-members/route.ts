@@ -2,6 +2,9 @@ import {NextRequest,NextResponse} from 'next/server';
 import {FieldPath,FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireTenantPermission} from '@/lib/tenant-guard';
+import {requireApprovedMember} from '@/lib/approved-member';
+import {jsonObject} from '@/lib/json-body';
+import {BodyTooLarge} from '@/lib/limited-body';
 import {TENANT_ROLES,canAccessTenantResource,type Membership,type TenantRole} from '@/lib/tenant-permissions';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -20,7 +23,8 @@ export async function GET(req:NextRequest){
  }catch(e){console.error('tenant member listing failed',e);return reply({error:'Consulta indisponível'},503)}}
 /** Role/status changes require owner. No new members, owner transfer or elevation. */
 export async function PATCH(req:NextRequest){
- try{const raw=await req.text();if(raw.length>800)return reply({error:'Dados excedem limite'},413);let data:unknown;try{data=JSON.parse(raw)}catch{return reply({error:'JSON inválido'},400)}
+ try{if(!await requireApprovedMember(req))return reply({error:'Acesso negado'},403);
+ let data:unknown;try{data=await jsonObject(req,1600)}catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);return reply({error:'JSON inválido'},400)}
  if(!data||typeof data!=='object'||Array.isArray(data))return reply({error:'Dados inválidos'},400);
  const p=data as Record<string,unknown>,tenantId=p.tenantId,uid=p.uid,role=p.role,status=p.status;
  if(!validId(tenantId)||!validId(uid)||!roles.includes(role as TenantRole)||typeof status!=='string'||!['active','suspended','revoked'].includes(status))return reply({error:'Campos inválidos'},400);

@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {adminDb} from '@/lib/firestore-admin';
 export const runtime='nodejs';
-const cell=(v:unknown)=>{const str=String(v??'').replace(/[\r\n]+/g,' ').replace(/^[=+@\-\t]/,'\u0027$&');return '"'+str.replace(/"/g,'""')+'"'};
+const cell=(v:unknown)=>{let str=String(v??'').replace(/[\r\n]+/g,' ');if(/^[\s\u0000-\u001f]*[=+@\-]/.test(str)||/^[\t\r]/.test(str))str="'"+str;return '"'+str.replace(/"/g,'""')+'"';};
 export async function GET(req:NextRequest){
  try{
   const manager=await requireSuperadmin(req);if(!manager)return NextResponse.json({error:'Acesso restrito'},{status:403});

@@ -61,7 +61,7 @@ try{
  const readiness=spawnSync(process.execPath,['scripts/check-local-readiness.mjs','http://127.0.0.1:3219'],{env,stdio:'inherit',timeout:70000});
  if(readiness.status!==0)throw Error('Verificação local de saúde falhou');
  const pattern=process.env.HUB_QA_TEST_PATTERN;
- const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs'],{env,stdio:'inherit'});
+ const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs','tests/qa/security-adversarial.test.mjs'],{env,stdio:'inherit'});
  const code=await new Promise((resolve,reject)=>{tests.once('error',reject);tests.once('exit',resolve);});
  if(code!==0)process.exitCode=1;
 }finally{

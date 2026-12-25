@@ -1,7 +1,7 @@
 import 'server-only';
 import {NextRequest} from 'next/server';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {canAccessTenantResource,type TenantPermission,type Membership,type TenantResource} from '@/lib/tenant-permissions';
 /** Server-only guard. Does not trust tenant roles supplied by the client. */
 export async function requireTenantPermission(req:NextRequest,tenantId:string,permission:TenantPermission,resource?:TenantResource|null){

@@ -1,18 +1,20 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {AccessToken} from 'livekit-server-sdk';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {videoTokenSeconds} from '@/lib/tenant-video';
+import {BodyTooLarge} from '@/lib/limited-body';
+import {jsonObject} from '@/lib/json-body';
 export const runtime='nodejs';
 const reply=(data:object,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(req:NextRequest){
  try{
-  const body=await req.json() as {room?:string;id?:string};
-  if(!/^sala-[1-4]$/.test(body.room??'')||!/^[A-Za-z0-9_-]{1,150}$/.test(body.id??''))return reply({error:'Sala ou atividade inválida'},400);
   const manager=await requireSuperadmin(req).catch(()=>null);
   const member=manager??await requireMember(req).catch(()=>null);
   if(!member)return reply({error:'Autenticação necessária'},401);
+  const body=await jsonObject(req,2048) as {room?:string;id?:string};
+  if(typeof body.room!=='string'||typeof body.id!=='string'||!/^sala-[1-4]$/.test(body.room)||!/^[A-Za-z0-9_-]{1,150}$/.test(body.id))return reply({error:'Sala ou atividade inválida'},400);
   const db=adminDb(),session=await db.collection('hub_live_sessions').doc(body.id!).get();
   if(!session.exists||session.get('room')!==body.room||session.get('status')!=='scheduled')return reply({error:'Atividade indisponível'},404);
   const now=Date.now(),start=Date.parse(String(session.get('start'))),end=Date.parse(String(session.get('end')));
@@ -30,5 +32,9 @@ export async function POST(req:NextRequest){
   const token=new AccessToken(key,secret,{identity:member.uid,name:manager?'Gestor':'Participante',ttl});
   token.addGrant({roomJoin:true,room:roomName,canPublish:!!manager,canPublishData:!!manager,canSubscribe:true});
   return reply({serverUrl:host,token:await token.toJwt(),roomName,role:manager?'presenter':'viewer',title:String(session.get('title')??'Atividade')});
- }catch(e){console.error('video token issue',e);return reply({error:'Não foi possível autorizar a transmissão'},503)}
+ }catch(e){
+  if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);
+  if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);
+  return reply({error:'Não foi possível autorizar a transmissão'},503);
+ }
 }

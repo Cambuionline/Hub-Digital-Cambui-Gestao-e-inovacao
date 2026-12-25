@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue,FieldPath} from 'firebase-admin/firestore';
 import {adminAuth} from '@/lib/firebase-admin';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireSuperadmin} from '@/lib/admin-guard';
+import {requireSuperadmin,requireRecentSuperadmin} from '@/lib/admin-guard';
 import {isAllowedAction} from '@/lib/request-validation';
 export const runtime='nodejs';
 const response=(data:object,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -18,7 +18,7 @@ export async function GET(req:NextRequest){
 }
 export async function PUT(req:NextRequest){try{const admin=await requireSuperadmin(req);if(!admin)return response({error:'Acesso restrito'},403);const uid=req.nextUrl.searchParams.get('uid');if(!validUid(uid))return response({error:'Perfil inválido'},400);const cursor=req.nextUrl.searchParams.get('cursor');if(cursor&&(cursor.length>150||!/^[A-Za-z0-9_-]+$/.test(cursor)))return response({error:'Cursor inválido'},400);let query=adminDb().collection('hub_admin_messages').where('recipientUid','==',uid).orderBy(FieldPath.documentId()).limit(101);if(cursor)query=query.startAfter(cursor);const snap=await query.get();const page=snap.docs.slice(0,100);const nextCursor=snap.size>100?page[page.length-1].id:null;const items=page.filter(d=>(d.get('senderUid')===admin.uid||d.get('adminUid')===admin.uid)).map(d=>({id:d.id,subject:d.get('subject')??'',text:d.get('text')??'',createdAt:d.get('createdAt')?.toDate?.()?.toISOString?.()??null,readAt:d.get('readAt')?.toDate?.()?.toISOString?.()??null,direction:d.get('direction')==='member_to_admin'?'member_to_admin':'admin_to_member'})).sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??''));return response({items,truncated:!!nextCursor,nextCursor})}catch(e){console.error('manager message history',e);return response({error:'Falha ao consultar histórico'},503)}}
 export async function PATCH(req:NextRequest){
- try{const admin=await requireSuperadmin(req);if(!admin)return response({error:'Acesso restrito'},403);
+ try{const admin=await requireRecentSuperadmin(req);if(!admin)return response({error:'Acesso restrito. Entre novamente para confirmar a identidade.'},403);
  const raw=await req.text();if(raw.length>1000)return response({error:'Requisição muito grande'},413);
  let body:Record<string,unknown>;try{body=JSON.parse(raw)}catch{return response({error:'JSON inválido'},400)}
  if(body.action==='read-message'){if(!validUid(body.uid)||typeof body.messageId!=='string'||!/^[A-Za-z0-9_-]{1,150}$/.test(body.messageId))return response({error:'Mensagem inválida'},400);const db=adminDb();const ref=db.collection('hub_admin_messages').doc(body.messageId);const result=await db.runTransaction(async tx=>{const doc=await tx.get(ref);if(!doc.exists||doc.get('recipientUid')!==body.uid||doc.get('direction')!=='member_to_admin'||doc.get('adminUid')!==admin.uid)return 'NOT_FOUND';if(doc.get('readAt'))return 'ALREADY';tx.update(ref,{readAt:FieldValue.serverTimestamp()});return 'READ'});return result==='NOT_FOUND'?response({error:'Mensagem indisponível'},404):response({ok:true,status:result});}

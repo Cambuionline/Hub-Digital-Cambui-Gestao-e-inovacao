@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {FieldValue} from 'firebase-admin/firestore';
 export const runtime='nodejs';

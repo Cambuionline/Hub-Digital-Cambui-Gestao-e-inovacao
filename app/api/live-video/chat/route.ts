@@ -2,7 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue,Timestamp} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireSuperadmin} from '@/lib/admin-guard';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 export const runtime='nodejs';
 const reply=(data:object,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 async function authorize(req:NextRequest,room:string,id:string){
@@ -27,7 +27,7 @@ export async function GET(req:NextRequest){
   const auth=await authorize(req,room,id);if('error'in auth)return reply({error:auth.error},auth.status);
   const snap=await auth.db.collection('hub_live_sessions').doc(id).collection('chat').orderBy('createdAt','desc').limit(60).get();
   const blockedUsers=auth.manager?(await auth.session.ref.collection('chat_blocked').limit(100).get()).docs.map(d=>d.id):[];
-  return reply({messages:snap.docs.map(d=>({id:d.id,text:d.get('hidden')?'Mensagem removida pela moderação':String(d.get('text')??''),author:d.get('authorRole')==='manager'?'Gestor':String(d.get('authorName')??'Participante'),manager:d.get('authorRole')==='manager',hidden:!!d.get('hidden'),createdAt:d.get('createdAt')?.toDate?.()?.toISOString?.()??null,uid:auth.manager?String(d.get('uid')??''):undefined,pinned:!!d.get('pinned')})).reverse(),canModerate:auth.manager,chatLocked:!!auth.session.get('chatLocked'),blockedUsers,blocked:auth.manager?false:!!(await auth.session.ref.collection('chat_blocked').doc(auth.member.uid).get()).exists});
+  return reply({messages:snap.docs.map(d=>({id:d.id,text:d.get('hidden')?'Mensagem removida pela moderação':String(d.get('text')??''),author:d.get('authorRole')==='manager'?'Gestor':'Participante',manager:d.get('authorRole')==='manager',hidden:!!d.get('hidden'),createdAt:d.get('createdAt')?.toDate?.()?.toISOString?.()??null,uid:auth.manager?String(d.get('uid')??''):undefined,pinned:!!d.get('pinned')})).reverse(),canModerate:auth.manager,chatLocked:!!auth.session.get('chatLocked'),blockedUsers,blocked:auth.manager?false:!!(await auth.session.ref.collection('chat_blocked').doc(auth.member.uid).get()).exists});
  }catch(e){console.error('live chat GET',e);return reply({error:'Falha ao consultar chat'},503)}
 }
 export async function POST(req:NextRequest){
@@ -45,7 +45,7 @@ export async function POST(req:NextRequest){
    const rate=await tx.get(rateRef);const last=rate.get('lastSentAt') as Timestamp|undefined;
    if(last&&Date.now()-last.toMillis()<3000)throw Error('RATE_LIMIT');
    tx.set(rateRef,{lastSentAt:Timestamp.now()});
-   tx.create(messageRef,{text,uid:auth.member.uid,authorName:auth.manager?'Gestor':auth.member.email?.split('@')[0]??'Participante',authorRole:auth.manager?'manager':'member',hidden:false,createdAt:FieldValue.serverTimestamp()});
+   tx.create(messageRef,{text,uid:auth.member.uid,authorName:auth.manager?'Gestor':'Participante',authorRole:auth.manager?'manager':'member',hidden:false,createdAt:FieldValue.serverTimestamp()});
   });
   return reply({ok:true},201);
  }catch(e){if(e instanceof Error&&e.message==='USER_BLOCKED')return reply({error:'Seu envio de mensagens foi restringido pelo gestor'},403);if(e instanceof Error&&e.message==='CHAT_LOCKED')return reply({error:'O gestor pausou temporariamente o chat'},423);if(e instanceof Error&&e.message==='RATE_LIMIT')return reply({error:'Aguarde 3 segundos antes de enviar outra mensagem'},429);console.error('live chat POST',e);return reply({error:'Não foi possível enviar a mensagem'},503)}

@@ -153,7 +153,10 @@ test('member network enforces consent, contact sharing and administrator scope',
 test('organization directory profile and messaging require approved connection',async()=>{
  const org='tenantB1234567890123';
  const page=await fetch(base+'/diretorio/'+org);assert.equal(page.status,200);
- const html=await page.text();assert.ok(html.includes('Sobre a organização'));assert.ok(!html.includes('ownerb@example.invalid'));
+ const html=await page.text();assert.ok(!html.includes('ownerb@example.invalid'));
+ const anonymous=await fetch(base+'/api/directory/'+org);assert.equal(anonymous.status,403);
+ const profile=await api('ownerA','directory/'+org);assert.equal(profile.status,200);
+ assert.equal(profile.body.organization.id,org);assert.ok(!JSON.stringify(profile.body).includes('ownerb@example.invalid'));
  const initial=await api('ownerA','connections?organizationId='+org);assert.equal(initial.body.connection,null);
  const request=await api('ownerA','connections','POST',{organizationId:org});assert.equal(request.status,201);
  const pending=await api('ownerA','connections?organizationId='+org);const id=pending.body.connection.id;

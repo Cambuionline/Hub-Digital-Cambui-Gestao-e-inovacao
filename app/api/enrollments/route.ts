@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {enqueueEnrollmentEmail} from '@/lib/enrollment-email';
 import {businessDate} from '@/lib/business-date';
 export const runtime='nodejs';

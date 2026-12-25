@@ -1,6 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
-import {requireSuperadmin} from '@/lib/admin-guard';
+import {requireSuperadmin,requireRecentSuperadmin} from '@/lib/admin-guard';
 import {adminDb} from '@/lib/firestore-admin';
 import {defaultSettings,validateSettings} from '@/lib/site-settings';
 import {readSiteSettings,referencedAssets,recoverySettings} from '@/lib/site-settings-store';
@@ -22,7 +22,7 @@ export async function GET(req:NextRequest){
 }
 export async function PUT(req:NextRequest){
  try{
-  const admin=await requireSuperadmin(req);if(!admin)return reply({error:'Acesso restrito.'},403);
+  const admin=await requireRecentSuperadmin(req);if(!admin)return reply({error:'Acesso restrito. Entre novamente para confirmar sua identidade.'},403);
   let raw:string;
   try{raw=new TextDecoder().decode(await limitedBody(req,700000));}
   catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem o limite.'},413);throw e;}

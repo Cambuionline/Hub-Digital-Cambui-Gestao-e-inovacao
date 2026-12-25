@@ -14,7 +14,10 @@ export default function Directory(){
  const generation=useRef(0);
  async function load(next?:string,version=generation.current){
   const params=new URLSearchParams({q:query,category});if(next)params.set('cursor',next);
-  const r=await fetch('/api/directory?'+params);const d=await r.json() as {organizations?:DirectoryEntry[];nextCursor?:string|null;error?:string};
+  const auth=createFirebaseClient().auth;await auth.authStateReady();const user=auth.currentUser;
+  if(!user)throw Error('Entre com uma conta aprovada para consultar o diretório.');
+  const token=await user.getIdToken();
+  const r=await fetch('/api/directory?'+params,{headers:{Authorization:'Bearer '+token},cache:'no-store'});const d=await r.json() as {organizations?:DirectoryEntry[];nextCursor?:string|null;error?:string};
   if(!r.ok)throw Error(d.error??'Erro ao pesquisar.');if(version!==generation.current)return;
   setItems(old=>next?[...old,...(d.organizations??[])]:d.organizations??[]);setCursor(d.nextCursor??null);
  }

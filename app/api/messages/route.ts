@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireMember} from '@/lib/member-guard';
+import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {BodyTooLarge,limitedBody} from '@/lib/limited-body';
 import {consumeWriteRate} from '@/lib/write-rate';
 export const runtime='nodejs';

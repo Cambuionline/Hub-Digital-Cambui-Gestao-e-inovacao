@@ -15,11 +15,11 @@ export async function POST(req:NextRequest){
  try{raw=new TextDecoder().decode(await limitedBody(req,1000000));}
  catch(e){if(e instanceof BodyTooLarge)return json({error:'Evento excede o limite'},413);return json({error:'Falha ao ler evento'},400);}
  try{event=await new WebhookReceiver(key,secret).receive(raw,signature)}
- catch(e){console.warn('Invalid LiveKit webhook signature',e);return json({error:'Assinatura inválida'},401)}
+ catch{return json({error:'Assinatura inválida'},401)}
  if(event.event!=='participant_joined'&&event.event!=='participant_left')return json({ok:true,ignored:true});
  const roomName=event.room?.name??'',participant=event.participant;
  const match=/^hub-(sala-[1-4])-([A-Za-z0-9_-]{1,150})$/.exec(roomName);
- if(!match||!participant?.identity)return json({ok:true,ignored:true});
+ if(!match||!participant?.identity||!/^[A-Za-z0-9_-]{1,150}$/.test(participant.identity))return json({ok:true,ignored:true});
  const [,room,id]=match;
  try{
   const db=adminDb(),sessionRef=db.collection('hub_live_sessions').doc(id),session=await sessionRef.get();
@@ -28,7 +28,7 @@ export async function POST(req:NextRequest){
   // Server-signed LiveKit events, never unauthenticated browser presence, are authoritative.
   const attendanceRef=sessionRef.collection('verified_attendance').doc(identity);
   const eventId=event.id;
-  if(!eventId)return json({error:'Evento sem identificador'},400);
+  if(!eventId||!/^[A-Za-z0-9_-]{1,150}$/.test(eventId))return json({error:'Evento sem identificador válido'},400);
   const eventRef=sessionRef.collection('livekit_webhook_events').doc(eventId);
   await db.runTransaction(async tx=>{
    const [seen,attendance]=await Promise.all([tx.get(eventRef),tx.get(attendanceRef)]);

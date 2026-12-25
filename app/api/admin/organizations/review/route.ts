@@ -2,14 +2,14 @@ import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
 import {adminAuth} from '@/lib/firebase-admin';
 import {adminDb} from '@/lib/firestore-admin';
-import {requireSuperadmin} from '@/lib/admin-guard';
+import {requireRecentSuperadmin} from '@/lib/admin-guard';
 import {planTenantProvisioning} from '@/lib/tenant-provisioning';
 import {holdTenantForReview} from '@/lib/tenant-review-state';
 export const runtime='nodejs';
 const reply=(data:object,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(req:NextRequest){
  try{
-  const admin=await requireSuperadmin(req);if(!admin)return reply({error:'Acesso negado'},403);
+  const admin=await requireRecentSuperadmin(req);if(!admin)return reply({error:'Acesso negado. Entre novamente para confirmar sua identidade.'},403);
   const raw=await req.text();if(raw.length>1024)return reply({error:'Dados excedem limite'},413);
   let data:unknown;try{data=JSON.parse(raw)}catch{return reply({error:'JSON inválido'},400)}
   if(!data||typeof data!=='object'||Array.isArray(data))return reply({error:'Dados inválidos'},400);
