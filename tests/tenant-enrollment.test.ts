@@ -20,3 +20,15 @@ test('cancellation releases a seat or removes a waiting entry',()=>{
  assert.equal(planCancellation(counts,'registered',false)?.registeredCount,0);
  assert.equal(planCancellation(counts,'waitlisted',false)?.waitlistCount,0);
 });
+test('repeated enrollment and cancellation preserve capacity and nonnegative counts',()=>{
+ let counts={...initial,capacity:3};
+ for(let i=0;i<100;i++){
+  const plan=planEnrollment(counts,undefined)!;counts=plan.counts as typeof counts;
+  assert.ok(counts.registeredCount<=3);assert.ok(enrollmentCounts(counts));
+ }
+ for(let i=0;i<97;i++){
+  counts=planCancellation(counts,'registered',true)! as typeof counts;
+  assert.ok(enrollmentCounts(counts));
+ }
+ assert.equal(counts.registeredCount,3);assert.equal(counts.waitlistCount,0);
+});

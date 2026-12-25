@@ -6,6 +6,7 @@ import {createFirebaseClient} from '@/lib/firebase';
 import {ACTIVITY_KINDS,type ActivityStatus} from '@/lib/tenant-activity';
 import type {PublicationKind} from '@/lib/publication-dates';
 import MemberNavigation from '@/components/member-navigation';
+import TenantActivityChat from '@/components/tenant-activity-chat';
 
 type Organization={id:string;name:string;role:string};
 type Activity={id:string;kind:PublicationKind;title:string;description:string;status:ActivityStatus;startDate:string|null;endDate:string|null;deadline:string|null;capacity:number|null;registeredCount:number;waitlistCount:number};
@@ -18,6 +19,7 @@ export default function TenantActivities(){
  const [kind,setKind]=useState<PublicationKind>('event'),[title,setTitle]=useState(''),[description,setDescription]=useState('');
  const [startDate,setStart]=useState(''),[endDate,setEnd]=useState(''),[deadline,setDeadline]=useState(''),[editing,setEditing]=useState(''),[busy,setBusy]=useState(false);
  const [capacity,setCapacity]=useState(''),[enrollments,setEnrollments]=useState<Record<string,string>>({});
+ const [chat,setChat]=useState('');
  useEffect(()=>{
   let live=true;const stop=onAuthStateChanged(createFirebaseClient().auth,async u=>{
    if(!live)return;setUser(u);setOrgs([]);setTenant('');
@@ -45,7 +47,7 @@ export default function TenantActivities(){
   setItems(old=>next?[...old,...(data.items??[])]:data.items??[]);setEnrollments(old=>next?{...old,...statuses}:statuses);setCursor(data.nextCursor??null);
  },[user,tenant]);
  useEffect(()=>{
-  let live=true;requestVersion.current++;setItems([]);setEnrollments({});setCursor(null);setEditing('');setTitle('');setDescription('');setStart('');setEnd('');setDeadline('');setCapacity('');setBusy(false);
+  let live=true;requestVersion.current++;setItems([]);setEnrollments({});setChat('');setCursor(null);setEditing('');setTitle('');setDescription('');setStart('');setEnd('');setDeadline('');setCapacity('');setBusy(false);
   if(user&&tenant){setBusy(true);void load().catch(e=>{if(live)setMessage(e instanceof Error?e.message:'Consulta indisponível.');}).finally(()=>{if(live)setBusy(false);});}
   return()=>{live=false;requestVersion.current++;};
  },[load,user,tenant]);
@@ -84,6 +86,8 @@ export default function TenantActivities(){
  {manage&&a.status==='draft'&&<><button disabled={busy} onClick={()=>edit(a)}>Editar</button><button disabled={busy} onClick={()=>void mutate('publish',a.id)}>Publicar</button></>}
  {a.status==='published'&&a.kind!=='opportunity'&&<><p>Inscritos: {a.registeredCount} / {a.capacity??'ilimitado'} · Espera: {a.waitlistCount}</p>
  {enrollments[a.id]==='registered'||enrollments[a.id]==='waitlisted'?<><p>{enrollments[a.id]==='registered'?'Inscrição confirmada':'Na lista de espera'}</p><button disabled={busy} onClick={()=>void enroll(a.id,true)}>Cancelar inscrição</button></>:<button disabled={busy} onClick={()=>void enroll(a.id,false)}>Inscrever-se</button>}</>}
+ {a.kind!=='opportunity'&&a.status==='published'&&(manage||enrollments[a.id]==='registered')&&<button type="button" onClick={()=>setChat(chat===a.id?'':a.id)}>Conversa</button>}
+ {chat===a.id&&user&&<TenantActivityChat key={JSON.stringify([user.uid,tenant,a.id])} tenantId={tenant} activityId={a.id} user={user} onClose={()=>setChat('')}/>}
  {manage&&a.status!=='cancelled'&&<button disabled={busy} onClick={()=>void mutate('cancel',a.id)}>Cancelar atividade</button>}</article>)}</div>}
  {cursor&&<button disabled={busy} onClick={()=>{setBusy(true);void load(cursor).catch(e=>setMessage(e instanceof Error?e.message:'Falha na consulta.')).finally(()=>setBusy(false));}}>Carregar mais</button>}</>}
  <p><Link href="/empresas">Contexto empresarial</Link></p></section></main>;
