@@ -22,6 +22,43 @@ async function api(uid,path,method='GET',body){
  const response=await fetch(base+'/api/'+path,{method,headers:{Authorization:'Bearer '+await token(uid),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  return {status:response.status,body:await response.json()};
 }
+test('member network enforces consent, contact sharing and administrator scope',async()=>{
+ const a='member0',b='member1',outsider='member2';
+ assert.equal((await api(b,'member-network','PATCH',{bio:'Apresentação sintética',contact:'Contato profissional de teste',shareEmail:false})).status,200);
+ const lookup=(who,uid,extra='')=>api(who,'member-network?uid='+uid+extra);
+ const act=(who,uid,action,text)=>api(who,'member-network','POST',{uid,action,...(text?{text}:{})});
+ const before=await lookup(a,b);assert.equal(before.body.card,null);
+ assert.equal((await act(a,b,'send','Antes do aceite')).status,403);
+ assert.equal((await act(a,b,'request')).status,200);
+ assert.equal((await act(outsider,b,'accept')).status,403);
+ assert.equal((await act(b,a,'accept')).status,200);
+ const accepted=await lookup(a,b);assert.equal(accepted.body.status,'accepted');
+ assert.equal(accepted.body.card.email,'');assert.equal(accepted.body.card.contact,'Contato profissional de teste');
+ assert.equal((await act(a,b,'send','Mensagem sintética')).status,200);
+ const messages=await lookup(b,a,'&messages=1');assert.equal(messages.body.messages[0].text,'Mensagem sintética');
+ assert.equal((await lookup(outsider,a,'&messages=1')).status,403);
+ const direct=await lookup('adminQA',b);assert.equal(direct.body.status,'direct');
+ assert.equal((await act('adminQA',b,'send','Mensagem administrativa sintética')).status,200);
+ assert.equal((await lookup(b,'adminQA','&messages=1')).body.messages[0].text,'Mensagem administrativa sintética');
+ assert.equal((await lookup('adminQA',a,'&messages=1')).status,403);
+ assert.equal((await api(b,'member-network','PATCH',{bio:'',contact:'',shareEmail:true})).status,200);
+ assert.equal((await lookup(a,b)).body.card.email,'member1@example.invalid');
+});
+
+test('organization directory profile and messaging require approved connection',async()=>{
+ const org='tenantB1234567890123';
+ const page=await fetch(base+'/diretorio/'+org);assert.equal(page.status,200);
+ const html=await page.text();assert.ok(html.includes('Sobre a organização'));assert.ok(!html.includes('ownerb@example.invalid'));
+ const initial=await api('ownerA','connections?organizationId='+org);assert.equal(initial.body.connection,null);
+ const request=await api('ownerA','connections','POST',{organizationId:org});assert.equal(request.status,201);
+ const pending=await api('ownerA','connections?organizationId='+org);const id=pending.body.connection.id;
+ assert.equal((await api('ownerA','messages?connectionId='+id)).status,403);
+ assert.equal((await api('ownerB','connections/inbox','POST',{id,decision:'accepted'})).status,200);
+ assert.equal((await api('ownerA','messages','POST',{connectionId:id,text:'Contato institucional sintético'})).status,201);
+ assert.equal((await api('ownerB','messages?connectionId='+id)).body.messages[0].text,'Contato institucional sintético');
+ assert.equal((await api('member2','messages?connectionId='+id)).status,403);
+});
+
 test('authenticated concurrent enrollment respects capacity and tenant boundaries',async()=>{
  const results=await Promise.all(Array.from({length:8},(_,i)=>api('member'+i,'tenant-enrollments','POST',{tenantId:'tenantA1234567890123',activityId:'activityA'})));
  assert.ok(results.every(r=>r.status===201),JSON.stringify(results));
