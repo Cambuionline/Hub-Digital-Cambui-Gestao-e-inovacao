@@ -5,6 +5,7 @@ import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireMember} from '@/lib/member-guard';
 import {requireSuperadmin} from '@/lib/admin-guard';
+import {provisionLiveRoom} from '@/lib/livekit-room-provision';
 export const runtime='nodejs';
 const kinds=['event','course','opportunity','workshop','mentoring','incubation','acceleration','meeting','consulting'] as const;
 type Kind=typeof kinds[number];
@@ -30,6 +31,7 @@ export async function POST(req:NextRequest){
  const validation=validatePublicationDates(kind as PublicationKind,body);if(!validation.dates)return NextResponse.json({error:validation.error},{status:400});
  const db=adminDb(),ref=db.collection('hub_announcements').doc();
  const room=typeof body.room==='string'?body.room:'',startAt=typeof body.startAt==='string'?body.startAt:'',endAt=typeof body.endAt==='string'?body.endAt:'';
+ let livekit:'created'|'pending'|undefined;
  const wantsRoom=kind!=='opportunity'&&room!=='';
  if(wantsRoom){
   const begin=Date.parse(startAt),finish=Date.parse(endAt);
@@ -46,10 +48,11 @@ export async function POST(req:NextRequest){
    tx.set(sessionRef,{...slot,room,registeredCount:0,createdBy:admin.uid,createdAt:FieldValue.serverTimestamp()});
    tx.set(ref,{kind,title,description,href,...validation.dates,room,sessionId:sessionRef.id,startAt:slot.start,endAt:slot.end,capacity,registeredCount:0,waitlistCount:0,status:'published',createdBy:admin.uid,createdAt:FieldValue.serverTimestamp()});
   })}catch(e){if(e instanceof Error&&e.message==='ROOM_BUSY')return NextResponse.json({error:'Sala ocupada neste horário. Selecione outra sala ou período.'},{status:409});if(e instanceof Error&&e.message==='ROOM_LIMIT')return NextResponse.json({error:'Limite de reservas da sala atingido'},{status:409});throw e}
+  livekit=await provisionLiveRoom(room,sessionRef.id);
  }else{
   await ref.set({kind,title,description,href,...validation.dates,capacity:kind==='opportunity'?null:capacity,registeredCount:0,waitlistCount:0,status:'published',createdBy:admin.uid,createdAt:FieldValue.serverTimestamp()});
  }
  const saved=await ref.get();if(!saved.exists||saved.get('status')!=='published')return NextResponse.json({error:'Registro não confirmado no Firestore. Consulte a relação antes de tentar novamente.',id:ref.id},{status:503});
- return NextResponse.json({id:ref.id,ok:true,confirmed:true,title:saved.get('title'),status:saved.get('status')},{status:201,headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({id:ref.id,ok:true,confirmed:true,livekit,title:saved.get('title'),status:saved.get('status')},{status:201,headers:{'Cache-Control':'no-store'}});
  }catch(e){console.error('announcement create failed',e);return NextResponse.json({error:'Falha ao gravar ou confirmar publicação no Firestore. Verifique a conexão do servidor e tente novamente.'},{status:503})}
 }

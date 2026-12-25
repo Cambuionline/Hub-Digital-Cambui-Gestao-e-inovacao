@@ -3,6 +3,7 @@ import {adminDb} from '@/lib/firestore-admin';
 import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {FieldValue} from 'firebase-admin/firestore';
+import {HUB_ROOMS} from '@/lib/hub-rooms';
 export const runtime='nodejs';
 const ids=['sala-1','sala-2','sala-3','sala-4'];
 type Slot={id:string;start:string;end:string;title:string;kind:string;url:string;status:string};
@@ -12,7 +13,7 @@ export async function GET(req:NextRequest){
   const member=await requireMember(req);if(!member)return reply({error:'Acesso restrito'},403);
   const now=Date.now();
   const docs=await Promise.all(ids.map(id=>adminDb().collection('hub_live_rooms').doc(id).get()));
-  return reply({rooms:docs.map((doc,index)=>({id:ids[index],name:'Sala '+(index+1),sessions:((doc.get('sessions')??[]) as Slot[]).filter(s=>s.status==='scheduled'&&Date.parse(s.end)>now).map(s=>({id:s.id,title:s.title,kind:s.kind,start:s.start,end:s.end,hasExternal:typeof s.url==='string'&&s.url.startsWith('https://'),announcementId:(s as Slot & {announcementId?:string}).announcementId??null,joinable:Date.parse(s.start)-15*60000<=now&&now<Date.parse(s.end)})).sort((a,b)=>a.start.localeCompare(b.start))}))});
+  return reply({rooms:docs.map((doc,index)=>({id:ids[index],name:HUB_ROOMS[index].name,sessions:((doc.get('sessions')??[]) as Slot[]).filter(s=>s.status==='scheduled'&&Date.parse(s.end)>now).map(s=>({id:s.id,title:s.title,kind:s.kind,start:s.start,end:s.end,hasExternal:typeof s.url==='string'&&s.url.startsWith('https://'),announcementId:(s as Slot & {announcementId?:string}).announcementId??null,joinable:Date.parse(s.start)-15*60000<=now&&now<Date.parse(s.end)})).sort((a,b)=>a.start.localeCompare(b.start))}))});
  }catch{return reply({error:'Não foi possível consultar a programação'},503)}
 }
 export async function POST(req:NextRequest){

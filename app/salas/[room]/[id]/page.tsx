@@ -11,7 +11,7 @@ import LiveChat from '@/components/live-chat';
 import RecordingIndicator from '@/components/recording-indicator';
 type Session={id:string;title:string;kind:string;start:string;end:string;joinable:boolean;hasExternal?:boolean;announcementId?:string|null};
 type Room={id:string;name:string;sessions:Session[]};
-const kinds:Record<string,string>={live:'Live',meeting:'Reunião',workshop:'Workshop',training:'Treinamento',incubation:'Incubação',acceleration:'Aceleração',mentoring:'Mentoria',consulting:'Consultoria'};
+const kinds:Record<string,string>={course:'Curso',lecture:'Palestra',live:'Live',meeting:'Reunião',workshop:'Workshop',training:'Treinamento',incubation:'Incubação',acceleration:'Aceleração',mentoring:'Mentoria',consulting:'Consultoria'};
 export default function Studio(){
  const params=useParams(),roomId=String(params.room??''),sessionId=String(params.id??'');
  const [user,setUser]=useState<User|null>(null),[session,setSession]=useState<Session|null>(null),[roomName,setRoomName]=useState(''),[status,setStatus]=useState('Carregando sala...'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[link,setLink]=useState('');

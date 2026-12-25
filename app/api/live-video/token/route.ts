@@ -3,6 +3,7 @@ import {AccessToken} from 'livekit-server-sdk';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireApprovedMember as requireMember} from '@/lib/approved-member';
 import {requireSuperadmin} from '@/lib/admin-guard';
+import {liveRoomName} from '@/lib/hub-rooms';
 import {videoTokenSeconds} from '@/lib/tenant-video';
 import {BodyTooLarge} from '@/lib/limited-body';
 import {jsonObject} from '@/lib/json-body';
@@ -28,7 +29,7 @@ export async function POST(req:NextRequest){
   let url:URL;try{url=new URL(host);}catch{return reply({error:'Vídeo nativo aguardando configuração do provedor LiveKit'},503);}
   if(url.protocol!=='wss:'||url.username||url.password||url.search||url.hash||!key||!secret)return reply({error:'Vídeo nativo aguardando configuração do provedor LiveKit'},503);
   const ttl=videoTokenSeconds(end,Date.now());if(ttl<1)return reply({error:'Sessão encerrada'},403);
-  const roomName='hub-'+body.room+'-'+session.id;
+  const roomName=liveRoomName(body.room,session.id);
   const token=new AccessToken(key,secret,{identity:member.uid,name:manager?'Gestor':'Participante',ttl});
   token.addGrant({roomJoin:true,room:roomName,canPublish:!!manager,canPublishData:!!manager,canSubscribe:true});
   return reply({serverUrl:host,token:await token.toJwt(),roomName,role:manager?'presenter':'viewer',title:String(session.get('title')??'Atividade')});
