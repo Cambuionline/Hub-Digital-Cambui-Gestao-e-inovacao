@@ -298,59 +298,15 @@ test('authenticated browser navigation and WCAG automated checks', {timeout:4800
  }finally{await Promise.race([browser.close(),new Promise(resolve=>setTimeout(resolve,5000))]);}
 });
 
-test('local LiveKit transports synthetic video to an authorized viewer',{skip:process.env.HUB_QA_LIVEKIT!=='true',timeout:240000},async()=>{
- const request={tenantId:'tenantA1234567890123',activityId:'mediaActivity',sessionId:'mediaSession'};
- const [presenter,viewer]=await Promise.all(['ownerA','viewerQA'].map(uid=>api(uid,'tenant-video-token','POST',request)));
+test('local LiveKit transports synthetic video to an authorized viewer',{skip:process.env.HUB_QA_LIVEKIT!=='true',timeout:210000},async()=>{
+ const scope={room:'sala-1',id:'qaNativeSession'};
+ const [presenter,viewer]=await Promise.all(['adminQA','member0'].map(uid=>api(uid,'live-video/token','POST',scope)));
  assert.equal(presenter.status,200);assert.equal(viewer.status,200);
- const browserServer=await chromium.launchServer({host:'127.0.0.1',headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
- let browser;
- async function bounded(promise,ms){
-  let timer;
-  try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Video test deadline exceeded')),ms);})]);}
-  finally{clearTimeout(timer);}
- }
- try{
-  browser=await chromium.connect(browserServer.wsEndpoint());
-  const context=await browser.newContext(),page=await context.newPage();
-  page.setDefaultTimeout(15000);
-  await page.goto(base+'/api/health',{waitUntil:'commit'});
-  await page.addScriptTag({path:fileURLToPath(new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url))});
-  const transmit=()=>page.evaluate(async({presenter,viewer})=>{
-   const {Room,RoomEvent,Track}=globalThis.LivekitClient;
-   const publisher=new Room(),subscriber=new Room();
-   let timer,paint,stage='initial';
-   async function deadline(promise,ms,label){
-    let timeout;
-    try{return await Promise.race([promise,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Video stage timed out: '+label)),ms);})]);}
-    finally{clearTimeout(timeout);}
-   }
-   try{
-    const subscribed=new Promise((resolve,reject)=>{
-     timer=setTimeout(()=>reject(Error('Video subscription timed out')),30000);
-     subscriber.on(RoomEvent.TrackSubscribed,track=>{if(track.kind===Track.Kind.Video)resolve(true);});
-    });
-    void subscribed.catch(()=>{});
-    stage='subscriber-connect';await deadline(subscriber.connect('ws://127.0.0.1:17880',viewer),15000,stage);
-    stage='publisher-connect';await deadline(publisher.connect('ws://127.0.0.1:17880',presenter),15000,stage);
-    const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;
-    document.body.appendChild(canvas);
-    const ctx=canvas.getContext('2d');let frame=0;
-    const draw=()=>{ctx.fillStyle=frame++%2?'#1573aa':'#1473aa';ctx.fillRect(0,0,320,180);};
-    draw();paint=setInterval(draw,100);
-    const track=canvas.captureStream(10).getVideoTracks()[0];
-    stage='publish';await deadline(publisher.localParticipant.publishTrack(track,{source:Track.Source.Camera}),15000,stage);
-    stage='subscribe';return await deadline(subscribed,15000,stage);
-   }catch(e){throw Error(stage+': '+String(e));}
-   finally{clearTimeout(timer);clearInterval(paint);void publisher.disconnect().catch(()=>{});void subscriber.disconnect().catch(()=>{});}
-  },{presenter:presenter.body.token,viewer:viewer.body.token});
-  let received=false;
-  for(let attempt=0;attempt<3;attempt++){
-   try{received=await bounded(transmit(),70000);break;}
-   catch(e){if(attempt===2||!String(e).includes('signal'))throw e;await new Promise(r=>setTimeout(r,1500));}
-  }
-  assert.equal(received,true);
- }finally{
-  if(browser)await bounded(browser.close(),3000).catch(()=>{});
-  await bounded(browserServer.kill(),5000).catch(()=>{browserServer.process().kill('SIGKILL');});
- }
+ assert.equal(presenter.body.role,'presenter');assert.equal(viewer.body.role,'viewer');
+ assert.equal(presenter.body.roomName,viewer.body.roomName);
+ const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
+ const result=await promisify(execFile)(process.execPath,['tests/qa/livekit-transport.mjs'],{timeout:195000,env:{...process.env,
+  HUB_QA_USE_ISSUED_TOKENS:'true',HUB_QA_ROOM:presenter.body.roomName,
+  HUB_QA_PRESENTER_TOKEN:presenter.body.token,HUB_QA_VIEWER_TOKEN:viewer.body.token}});
+ assert.match(result.stdout,/PASS: quadros de vídeo recebidos/);
 });

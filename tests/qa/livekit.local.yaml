@@ -3,6 +3,7 @@ port: 17880
 bind_addresses:
   - 0.0.0.0
 rtc:
+  force_tcp: true
   tcp_port: 17881
   udp_port: 17882
   node_ip: 127.0.0.1

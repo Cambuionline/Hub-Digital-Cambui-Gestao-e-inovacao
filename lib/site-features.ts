@@ -9,7 +9,7 @@ const routes:readonly [string,Feature][]=[
  ['/api/live-registrations','businessAgenda'],
  ['/mensagens','messaging'],['/api/messages','messaging'],['/api/tenant-chat','messaging'],
  ['/api/tenant-connection-messages','messaging'],['/salas','video'],['/api/tenant-video-token','video'],
- ['/api/live-video/token','video'],['/api/live-video/chat','video'],['/api/live-video/attendance','video']
+ ['/gravacoes','video'],['/api/live-recordings','video'],['/api/live-video/token','video'],['/api/live-video/chat','video'],['/api/live-video/attendance','video']
 ];
 export function featureForPath(path:string):Feature|null{
  return routes.find(([prefix])=>path===prefix||path.startsWith(prefix+'/'))?.[1]??null;

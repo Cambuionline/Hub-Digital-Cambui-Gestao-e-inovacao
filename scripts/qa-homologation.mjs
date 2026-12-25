@@ -35,6 +35,9 @@ batch.set(db.doc(media),{tenantId:'tenantA1234567890123',kind:'event',status:'pu
 batch.set(db.doc(media+'/sessions/mediaSession'),{tenantId:'tenantA1234567890123',activityId:'mediaActivity',status:'scheduled',
  startMs:Date.now()-60000,endMs:Date.now()+1800000});
 batch.set(db.doc(media+'/tenantActivityEnrollments/viewerQA'),{uid:'viewerQA',tenantId:'tenantA1234567890123',activityId:'mediaActivity',status:'registered'});
+batch.set(db.doc('hub_live_sessions/qaNativeSession'),{room:'sala-1',title:'Workshop sintético',status:'scheduled',start:new Date(Date.now()-60000).toISOString(),end:new Date(Date.now()+1800000).toISOString()});
+batch.set(db.doc('hub_live_rooms/sala-1'),{sessions:[{id:'qaNativeSession',title:'Workshop sintético',kind:'workshop',status:'scheduled',start:new Date(Date.now()-60000).toISOString(),end:new Date(Date.now()+1800000).toISOString()}]});
+batch.set(db.doc('hub_live_registrations/qaNativeSession_member0'),{status:'registered'});
 await batch.commit();
 const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
 const env={...process.env,NEXT_TELEMETRY_DISABLED:'1',
@@ -58,10 +61,15 @@ try{
  let ready=false;
  for(let i=0;i<90;i++){if(server.exitCode!==null)throw Error('Servidor encerrado');try{ready=(await fetch('http://127.0.0.1:3219/api/health')).ok;}catch{}if(ready)break;await new Promise(r=>setTimeout(r,1000));}
  if(!ready)throw Error('Servidor local indisponível');
- const readiness=spawnSync(process.execPath,['scripts/check-local-readiness.mjs','http://127.0.0.1:3219'],{env,stdio:'inherit',timeout:70000});
- if(readiness.status!==0)throw Error('Verificação local de saúde falhou');
+ let readyChecks=false;
+ for(let attempt=0;attempt<3&&!readyChecks;attempt++){
+  const readiness=spawnSync(process.execPath,['scripts/check-local-readiness.mjs','http://127.0.0.1:3219'],{env,stdio:'inherit',timeout:70000});
+  readyChecks=readiness.status===0;
+  if(!readyChecks)await new Promise(resolve=>setTimeout(resolve,2000));
+ }
+ if(!readyChecks)throw Error('Verificação local de saúde falhou');
  const pattern=process.env.HUB_QA_TEST_PATTERN;
- const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs','tests/qa/security-adversarial.test.mjs'],{env,stdio:'inherit'});
+ const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs','tests/qa/security-adversarial.test.mjs','tests/qa/recordings.test.mjs','tests/qa/recording-browser.test.mjs'],{env,stdio:'inherit'});
  const code=await new Promise((resolve,reject)=>{tests.once('error',reject);tests.once('exit',resolve);});
  if(code!==0)process.exitCode=1;
 }finally{
