@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireMember} from '@/lib/member-guard';
+import {holdTenantForReview} from '@/lib/tenant-review-state';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(req:NextRequest){
@@ -38,6 +39,7 @@ export async function PATCH(req:NextRequest){
    const doc=await tx.get(ref);if(!doc.exists)throw Error('NOT_FOUND');
    if(doc.get('ownerUid')!==user.uid)throw Error('FORBIDDEN');
    if(!['approved','pending_review','rejected'].includes(doc.get('status')))throw Error('INVALID_STATE');
+   await holdTenantForReview(tx,id,user.uid);
    tx.update(ref,{name,type,description,status:'pending_review',updatedAt:FieldValue.serverTimestamp()});
    tx.create(db.collection('auditLogs').doc(),{actorUid:user.uid,action:'organization.updated',resource:'organizations/'+id,createdAt:FieldValue.serverTimestamp()});
   });

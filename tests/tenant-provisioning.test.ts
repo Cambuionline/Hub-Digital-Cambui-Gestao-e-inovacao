@@ -19,6 +19,14 @@ test('conflicting tenant is never overwritten',()=>{
   for(const conflict of [{...tenant,ownerUid:'other'},{...tenant,status:'suspended'},{...tenant,organizationId:'other'}])
     assert.deepEqual(planTenantProvisioning({...base,tenant:conflict}),{ok:false,reason:'TENANT_CONFLICT'});
 });
+
+test('only a matching pending tenant with an active owner can resume review',()=>{
+ const pending={...tenant,status:'pending_review'};
+ assert.equal(planTenantProvisioning({...base,tenant:pending,ownerMembership:member}).ok,false);
+ assert.equal(planTenantProvisioning({...base,tenant:pending,resumePendingReview:true}).ok,false);
+ assert.equal(planTenantProvisioning({...base,tenant:pending,ownerMembership:{...member,status:'revoked'},resumePendingReview:true}).ok,false);
+ assert.deepEqual(planTenantProvisioning({...base,tenant:pending,ownerMembership:member,resumePendingReview:true}),{ok:true,createTenant:false,createOwner:false});
+});
 test('orphaned or conflicting membership is never overwritten',()=>{
   for(const input of [{...base,ownerMembership:member},{...base,tenant,ownerMembership:{...member,role:'member'}},
     {...base,tenant,ownerMembership:{...member,status:'revoked'}}])

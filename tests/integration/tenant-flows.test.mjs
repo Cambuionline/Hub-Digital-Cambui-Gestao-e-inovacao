@@ -6,7 +6,7 @@ const actor=uid=>({uid,email:uid+'@example.invalid',authTime:Math.floor(Date.now
 const day=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
 function seed(h){
  for(const [tenant,owner] of [['tenantA','ownerA'],['tenantB','ownerB'],['tenantC','ownerC']]){
-  h.db.seed('tenants/'+tenant,{status:'active',ownerUid:owner,name:tenant});
+  h.db.seed('tenants/'+tenant,{organizationId:tenant,status:'active',ownerUid:owner,name:tenant});
   h.db.seed('organizations/'+tenant,{status:'approved',ownerUid:owner,name:tenant});
   h.db.seed('tenants/'+tenant+'/members/'+owner,{uid:owner,tenantId:tenant,role:'owner',status:'active'});
   h.db.seed('users/'+owner,{status:'approved'});
@@ -18,6 +18,18 @@ function member(h,uid,tenant='tenantA',status='active'){
 function activity(h,id='activityA'){
  h.db.seed('tenants/tenantA/activities/'+id,{tenantId:'tenantA',kind:'event',status:'published',startDate:day,endDate:day,capacity:1,registeredCount:0,waitlistCount:0,nextWaitlistSequence:0});
 }
+
+test('editing an organization holds its tenant and blocks business operations pending review',async()=>{
+ const h=createHarness(),id='tenantA123456';
+ h.db.seed('tenants/'+id,{organizationId:id,status:'active',ownerUid:'ownerA'});
+ h.db.seed('organizations/'+id,{status:'approved',ownerUid:'ownerA'});
+ const edit=await h.route('organizations').PATCH(h.request(actor('ownerA'),{id,name:'Nova empresa',type:'empresa'}));
+ assert.equal(edit.status,200);
+ assert.equal(h.db.data.get('organizations/'+id).status,'pending_review');
+ assert.equal(h.db.data.get('tenants/'+id).status,'pending_review');
+ const attempt=await h.route('tenant-enrollments').POST(h.request(actor('ownerA'),{tenantId:id,activityId:'activityA'}));
+ assert.equal(attempt.status,403);
+});
 test('synthetic enrollment contention, revocation and promotion remain tenant scoped',async()=>{
  const h=createHarness();seed(h);activity(h);for(const u of ['u1','u2','u3'])member(h,u);
  const route=h.route('tenant-enrollments');
