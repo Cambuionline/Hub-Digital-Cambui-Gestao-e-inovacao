@@ -8,10 +8,16 @@ const noStore={'Cache-Control':'no-store'};
 function reply(body:object,status=200){return NextResponse.json(body,{status,headers:noStore});}
 const identity=requireMember;
 export async function GET(req:NextRequest){
- try{const user=await identity(req);if(!user)return reply({error:'Autenticação e e-mail verificado são obrigatórios.'},401);
+ let stage:'identity'|'profile-read'='identity';
+ try{const user=await identity(req,reason=>console.warn('hub.profile.denied',{reason}));if(!user)return reply({error:'Autenticação e e-mail verificado são obrigatórios.'},401);
+ stage='profile-read';
  const doc=await adminDb().collection('users').doc(user.uid).get();
  return reply({profile:doc.exists?doc.data():null});
- }catch{return reply({error:'Não foi possível consultar o perfil.'},503)}
+ }catch(error){
+ const code=error&&typeof error==='object'&&'code' in error?String(error.code):'';
+ const reason=['7','permission-denied'].includes(code)?'permission-denied':['16','unauthenticated'].includes(code)?'unauthenticated':['14','unavailable'].includes(code)?'unavailable':error instanceof Error&&error.message==='Firebase Admin SDK não configurado'?'configuration-missing':'service-error';
+ console.error('hub.profile.failure',{stage,reason});
+ return reply({error:'Não foi possível consultar o perfil.'},503)}
 }
 export async function POST(req:NextRequest){
  try{
