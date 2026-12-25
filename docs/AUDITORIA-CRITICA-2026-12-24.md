@@ -25,6 +25,13 @@ O cache do proxy pode levar até aproximadamente 10 segundos para refletir uma a
 - Não foram alterados dados reais, regras implantadas, credenciais ou pagamentos nesta auditoria.
 - A revisão não substitui teste de intrusão independente, validação autenticada no ambiente publicado ou análise jurídica.
 
+## Resultado da execução
+
+- TypeScript e 76 testes unitários passaram no ambiente local.
+- Homologação sintética ampliada registrou 9 testes aprovados, 1 falha de navegador por ausência do Chromium e 2 testes ignorados. A revogação de privilégios foi validada separadamente com Auth emulado.
+- A repetição com Chrome instalado avançou até a agenda e sua análise automatizada, mas a navegação seguinte excedeu o tempo de espera. A última tentativa excedeu o tempo de login com o servidor de desenvolvimento sob carga. A verificação completa de interface permanece pendente.
+- Transporte real de vídeo e entrega real de e-mail permanecem sem validação nesta execução.
+
 ## Etapas restantes
 
 ### P0 — Antes de liberar produção
