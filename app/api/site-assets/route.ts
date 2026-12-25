@@ -4,13 +4,18 @@ import sharp,{type Sharp} from 'sharp';
 import {FieldValue} from 'firebase-admin/firestore';
 import {requireSuperadmin} from '@/lib/admin-guard';
 import {adminDb} from '@/lib/firestore-admin';
+import {BodyTooLarge,limitedBody} from '@/lib/limited-body';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(req:NextRequest){
  try{
   const admin=await requireSuperadmin(req);if(!admin)return reply({error:'Acesso restrito.'},403);
-  if(Number(req.headers.get('content-length')??0)>3200000)return reply({error:'Imagem excede 3 MB.'},413);
-  const data=await req.formData(),file=data.get('file'),kind=data.get('kind');
+  let body:ArrayBuffer;
+  try{body=await limitedBody(req,3200000);}
+  catch(e){if(e instanceof BodyTooLarge)return reply({error:'Imagem excede 3 MB.'},413);throw e;}
+  const contentType=req.headers.get('content-type')??'';
+  if(!contentType.toLowerCase().startsWith('multipart/form-data;'))return reply({error:'Formato inválido.'},415);
+  const data=await new Response(body,{headers:{'Content-Type':contentType}}).formData(),file=data.get('file'),kind=data.get('kind');
   if(!(file instanceof File)||!['image/jpeg','image/png'].includes(file.type)||!['banner','logo'].includes(String(kind)))
    return reply({error:'Envie uma imagem JPG ou PNG válida.'},415);
   if(file.size>3000000||file.size<100)return reply({error:'Imagem deve ter até 3 MB.'},413);

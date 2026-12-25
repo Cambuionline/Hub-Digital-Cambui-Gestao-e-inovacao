@@ -3,6 +3,8 @@ import {FieldValue,FieldPath} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
 import {activeAdministrator,networkIdentity,pairId,sharedCard,validMemberId} from '@/lib/member-network';
 import {requireMember} from '@/lib/member-guard';
+import {readSiteSettings} from '@/lib/site-settings-store';
+import {BodyTooLarge,limitedBody} from '@/lib/limited-body';
 
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -33,6 +35,7 @@ export async function GET(req:NextRequest){
    return reply({error:'Membro indisponível.'},404);
   const direct=self.admin&&target.exists&&target.get('status')==='approved'&&target.get('disabled')!==true;
   if(params.get('messages')==='1'){
+   if(!(await readSiteSettings()).features.messaging)return reply({error:'Mensagens temporariamente indisponíveis.'},503);
    if(!accepted||!participant)return reply({error:'Conexão ainda não aceita.'},403);
    const msgs=await ref.collection('messages').orderBy('createdAt','desc').limit(100).get();
    return reply({messages:msgs.docs.reverse().map(d=>({id:d.id,text:d.get('text'),mine:d.get('senderUid')===self.uid,createdAt:d.get('createdAt')?.toDate?.()?.toISOString?.()??null}))});
@@ -46,7 +49,7 @@ export async function GET(req:NextRequest){
 export async function PATCH(req:NextRequest){
  try{
   const self=await requireMember(req);if(!self)return reply({error:'Acesso restrito.'},401);
-  const raw=await req.text();if(raw.length>2000)return reply({error:'Dados excedem o limite.'},413);
+  let raw:string;try{raw=new TextDecoder().decode(await limitedBody(req,2000));}catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem o limite.'},413);throw e;}
   let p;try{p=JSON.parse(raw);}catch{return reply({error:'JSON inválido.'},400);}
   if(!p||typeof p.bio!=='string'||p.bio.length>500||typeof p.contact!=='string'||p.contact.length>200||typeof p.shareEmail!=='boolean')
    return reply({error:'Dados inválidos.'},400);
@@ -60,14 +63,17 @@ export async function PATCH(req:NextRequest){
 export async function POST(req:NextRequest){
  try{
   const self=await networkIdentity(req);if(!self)return reply({error:'Acesso reservado a perfis aprovados.'},403);
-  const raw=await req.text();if(raw.length>5000)return reply({error:'Dados excedem o limite.'},413);
+  let raw:string;try{raw=new TextDecoder().decode(await limitedBody(req,8000));}catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem o limite.'},413);throw e;}
   let p;try{p=JSON.parse(raw);}catch{return reply({error:'JSON inválido.'},400);}
   if(!p||!validMemberId(p.uid)||p.uid===self.uid||!['request','accept','reject','send'].includes(p.action))
    return reply({error:'Dados inválidos.'},400);
   if(p.action==='send'&&(typeof p.text!=='string'||!p.text.trim()||p.text.trim().length>2000))return reply({error:'Mensagem inválida.'},400);
+  if(p.action==='send'&&!(await readSiteSettings()).features.messaging)return reply({error:'Mensagens temporariamente indisponíveis.'},503);
   const db=adminDb(),id=pairId(self.uid,p.uid),ref=db.collection('memberConnections').doc(id);
   await db.runTransaction(async tx=>{
-   const [existing,target]=await Promise.all([tx.get(ref),tx.get(db.collection('users').doc(p.uid))]);
+   const rateRef=db.collection('memberNetworkRates').doc(self.uid);
+   const [existing,target,own,rate]=await Promise.all([tx.get(ref),tx.get(db.collection('users').doc(p.uid)),tx.get(db.collection('users').doc(self.uid)),tx.get(rateRef)]);
+   if(own.get('disabled')===true||own.get('status')==='deleted'||(!self.admin&&own.get('status')!=='approved'))throw Error('DENIED');
    const c=existing.data();
    const adminPeer=c?.status==='accepted'&&[c.requesterUid,c.recipientUid].includes(self.uid)&&await activeAdministrator(p.uid);
    if(!adminPeer&&(!target.exists||target.get('status')!=='approved'||target.get('disabled')===true))
@@ -86,6 +92,13 @@ export async function POST(req:NextRequest){
     else if(!c||c.status!=='accepted'||![c.requesterUid,c.recipientUid].includes(self.uid))throw Error('DENIED');
    }
    if(!state)throw Error('DENIED');
+   if(p.action==='request'||p.action==='send'){
+    const now=Date.now(),data=rate.data()??{},prefix=p.action==='request'?'request':'message';
+    const windowMs=prefix==='request'?3600000:60000,limit=prefix==='request'?20:30;
+    const start=Number(data[prefix+'Start']??0),count=now-start<windowMs&&now>=start?Number(data[prefix+'Count']??0):0;
+    if(count>=limit)throw Error('RATE_LIMIT');
+    tx.set(rateRef,{[prefix+'Start']:count?start:now,[prefix+'Count']:count+1},{merge:true});
+   }
    if(p.action!=='send'||!c||c.status!=='accepted'){
     tx.set(ref,{...state,updatedAt:stamp()},{merge:true});
     for(const uid of [self.uid,p.uid]){
@@ -94,12 +107,15 @@ export async function POST(req:NextRequest){
      tx.set(db.collection('memberThreads').doc(uid).collection('threads').doc(id),{otherUid,otherName,status:state.status,recipientUid:state.recipientUid,updatedAt:stamp()},{merge:true});
     }
    }
-   if(p.action==='send')tx.create(ref.collection('messages').doc(),{senderUid:self.uid,text:p.text.trim(),createdAt:stamp()});
+   if(p.action==='send'){
+    tx.create(ref.collection('messages').doc(),{senderUid:self.uid,text:p.text.trim(),createdAt:stamp()});
+    for(const uid of [self.uid,p.uid])tx.set(db.collection('memberThreads').doc(uid).collection('threads').doc(id),{lastMessageAt:stamp(),lastSenderUid:self.uid,updatedAt:stamp()},{merge:true});
+   }
    tx.create(db.collection('auditLogs').doc(),{actorUid:self.uid,action:'member-network.'+p.action,resource:'memberConnections/'+id,createdAt:stamp()});
   });
   return reply({ok:true});
  }catch(e){
   const code=e instanceof Error?e.message:'';
-  return reply({error:code==='EXISTS'?'Solicitação já registrada.':code==='DENIED'?'Operação não autorizada.':code==='UNAVAILABLE'?'Membro indisponível.':'Falha na operação.'},code==='EXISTS'?409:code==='DENIED'?403:code==='UNAVAILABLE'?404:503);
+  return reply({error:code==='RATE_LIMIT'?'Limite temporário atingido. Tente mais tarde.':code==='EXISTS'?'Solicitação já registrada.':code==='DENIED'?'Operação não autorizada.':code==='UNAVAILABLE'?'Membro indisponível.':'Falha na operação.'},code==='RATE_LIMIT'?429:code==='EXISTS'?409:code==='DENIED'?403:code==='UNAVAILABLE'?404:503);
  }
 }

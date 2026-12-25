@@ -1,0 +1,30 @@
+{
+  "score": 4,
+  "summary": "Regras versionadas negam acesso direto a todos os documentos. A autorização efetiva depende das APIs e das regras implantadas, ainda não verificadas em produção.",
+  "findings": [
+    {
+      "check": "Acesso direto ao Firestore",
+      "severity": "info",
+      "issue": "A regra versionada nega leituras e escritas de clientes.",
+      "recommendation": "Comparar as regras implantadas e executar testes de negação em homologação."
+    },
+    {
+      "check": "Admin SDK",
+      "severity": "high",
+      "issue": "O Admin SDK ignora as regras do Firestore e exige autorização em cada API.",
+      "recommendation": "Manter testes de isolamento e revisar novas rotas antes de liberar produção."
+    },
+    {
+      "check": "Revogação de privilégios",
+      "severity": "high",
+      "issue": "A guarda aceitava reivindicação administrativa de token antigo.",
+      "recommendation": "Correção implementada para exigir a reivindicação atual no Firebase Auth e no token."
+    },
+    {
+      "check": "Limites de escrita",
+      "severity": "medium",
+      "issue": "Outras rotas ainda leem o corpo antes de verificar tamanho.",
+      "recommendation": "Aplicar limites em fluxo às demais rotas e testar proteção na borda."
+    }
+  ]
+}

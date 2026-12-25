@@ -2,6 +2,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {WebhookReceiver} from 'livekit-server-sdk';
 import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
+import {BodyTooLarge,limitedBody} from '@/lib/limited-body';
 export const runtime='nodejs';
 const json=(value:object,status=200)=>NextResponse.json(value,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(req:NextRequest){
@@ -10,7 +11,10 @@ export async function POST(req:NextRequest){
  const signature=req.headers.get('authorization');
  if(!signature)return json({error:'Assinatura ausente'},401);
  let event;
- try{event=await new WebhookReceiver(key,secret).receive(await req.text(),signature)}
+ let raw:string;
+ try{raw=new TextDecoder().decode(await limitedBody(req,1000000));}
+ catch(e){if(e instanceof BodyTooLarge)return json({error:'Evento excede o limite'},413);return json({error:'Falha ao ler evento'},400);}
+ try{event=await new WebhookReceiver(key,secret).receive(raw,signature)}
  catch(e){console.warn('Invalid LiveKit webhook signature',e);return json({error:'Assinatura inválida'},401)}
  if(event.event!=='participant_joined'&&event.event!=='participant_left')return json({ok:true,ignored:true});
  const roomName=event.room?.name??'',participant=event.participant;

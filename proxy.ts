@@ -8,8 +8,8 @@ export async function proxy(req:NextRequest){
  if(!feature)return NextResponse.next();
  try{
   const now=Date.now();
-  const settings=cached&&cached.until>now?cached.value:await readSiteSettings();
-  cached={value:settings,until:now+10000};
+  if(!cached||cached.until<=now)cached={value:await readSiteSettings(),until:Date.now()+10000};
+  const settings=cached.value;
   if(settings.features[feature])return NextResponse.next();
   if(path.startsWith('/api/'))return NextResponse.json({error:'Módulo temporariamente indisponível.'},{status:503});
   return NextResponse.redirect(new URL('/modulo-indisponivel',req.url));
@@ -21,4 +21,5 @@ export async function proxy(req:NextRequest){
 export const config={matcher:['/conexoes-empresariais/:path*','/conexoes/:path*','/diretorio/:path*','/atividades/:path*','/agenda/:path*','/mensagens/:path*','/salas/:path*',
  '/api/member-directory/:path*','/api/member-network/:path*','/api/tenant-connections/:path*','/api/connections/:path*','/api/directory/:path*',
  '/api/tenant-activities/:path*','/api/tenant-enrollments/:path*','/api/enrollments/:path*','/api/messages/:path*','/api/tenant-chat/:path*',
- '/api/tenant-connection-messages/:path*','/api/tenant-video-token/:path*']};
+ '/api/tenant-connection-messages/:path*','/api/tenant-video-token/:path*','/api/tenant-sessions/:path*',
+ '/api/live-registrations/:path*','/api/live-video/:path*']};

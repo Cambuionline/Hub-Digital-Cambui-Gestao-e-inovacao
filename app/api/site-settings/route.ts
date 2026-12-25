@@ -4,6 +4,7 @@ import {requireSuperadmin} from '@/lib/admin-guard';
 import {adminDb} from '@/lib/firestore-admin';
 import {validateSettings} from '@/lib/site-settings';
 import {readSiteSettings,referencedAssets} from '@/lib/site-settings-store';
+import {BodyTooLarge,limitedBody} from '@/lib/limited-body';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -16,7 +17,9 @@ export async function GET(req:NextRequest){
 export async function PUT(req:NextRequest){
  try{
   const admin=await requireSuperadmin(req);if(!admin)return reply({error:'Acesso restrito.'},403);
-  const raw=await req.text();if(raw.length>80000)return reply({error:'Dados excedem o limite.'},413);
+  let raw:string;
+  try{raw=new TextDecoder().decode(await limitedBody(req,700000));}
+  catch(e){if(e instanceof BodyTooLarge)return reply({error:'Dados excedem o limite.'},413);throw e;}
   let data:unknown;try{data=JSON.parse(raw);}catch{return reply({error:'JSON inválido.'},400);}
   const settings=validateSettings(data);if(!settings)return reply({error:'Configurações inválidas.'},400);
   const db=adminDb(),ref=db.doc('siteSettings/current'),assets=[...referencedAssets(settings)];

@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {initializeApp as initializeAdminApp,deleteApp as deleteAdminApp} from 'firebase-admin/app';
+import {getAuth as getAdminAuth} from 'firebase-admin/auth';
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertFails} from '@firebase/rules-unit-testing';
 import {doc,getDoc,setDoc} from 'firebase/firestore';
@@ -24,6 +26,18 @@ async function api(uid,path,method='GET',body){
  const response=await fetch(base+'/api/'+path,{method,headers:{Authorization:'Bearer '+await token(uid),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  return {status:response.status,body:await response.json()};
 }
+test('revoked administrator claims deny an already issued token',async()=>{
+ const app=initializeAdminApp({projectId:project},'qa-revoked-claims'),auth=getAdminAuth(app);
+ try{
+  assert.equal((await api('adminQA','site-settings?admin=1')).status,200);
+  await auth.setCustomUserClaims('adminQA',{});
+  assert.equal((await api('adminQA','site-settings?admin=1')).status,403);
+ }finally{
+  await auth.setCustomUserClaims('adminQA',{admin:true});
+  await deleteAdminApp(app);
+ }
+});
+
 test('site settings require administrator and validate assets, revision and feature access',async()=>{
  const initial=await api('adminQA','site-settings?admin=1');assert.equal(initial.status,200);
  const settings=initial.body.settings;
@@ -45,6 +59,11 @@ test('site settings require administrator and validate assets, revision and feat
   const metadata=await sharp(Buffer.from(await image.arrayBuffer())).metadata();assert.equal(metadata.width,1600);assert.equal(metadata.height,480);
  }finally{
   const restore=await api('adminQA','site-settings','PUT',{...settings,revision});assert.equal(restore.status,200);
+  const deadline=Date.now()+15000;
+  while(Date.now()<deadline){
+   if((await api('member0','member-directory')).status===200)break;
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
  }
 });
 
