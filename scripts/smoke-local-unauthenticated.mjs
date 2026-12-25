@@ -14,9 +14,9 @@ try{
   if(!ready)await sleep(1000);
  }
  if(!ready)throw Error('Servidor local indisponível.');
- const paths=['/api/tenant-activities?tenantId=test','/api/tenant-enrollments?tenantId=test&ids=test','/api/tenant-chat?tenantId=test&activityId=test','/api/tenant-sessions?tenantId=test&activityId=test','/api/tenant-connections?tenantId=test','/api/tenant-connection-messages?tenantId=test&id=test','/api/admin/readiness'];
+ const paths=['/api/tenant-activities?tenantId=test','/api/tenant-enrollments?tenantId=test&ids=test','/api/tenant-chat?tenantId=test&activityId=test','/api/tenant-sessions?tenantId=test&activityId=test','/api/tenant-connections?tenantId=test','/api/tenant-connection-messages?tenantId=test&id=test','/api/tenant-ownership?tenantId=test','/api/admin/readiness'];
  for(const path of paths){const r=await fetch(base+path,{signal:AbortSignal.timeout(60000)});if(![401,403].includes(r.status))throw Error(`${path}: resposta inesperada ${r.status}`);console.log(`${path}: ${r.status}`);}
- for(const path of ['/api/tenant-enrollments','/api/tenant-chat','/api/tenant-sessions','/api/tenant-video-token','/api/tenant-connections','/api/tenant-connection-messages','/api/admin/email-outbox']){
+ for(const path of ['/api/tenant-enrollments','/api/tenant-chat','/api/tenant-sessions','/api/tenant-video-token','/api/tenant-connections','/api/tenant-connection-messages','/api/tenant-ownership','/api/admin/email-outbox']){
   const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(60000)});
   if(![401,403].includes(r.status))throw Error(`${path}: resposta inesperada ${r.status}`);console.log(`POST ${path}: ${r.status}`);
  }
