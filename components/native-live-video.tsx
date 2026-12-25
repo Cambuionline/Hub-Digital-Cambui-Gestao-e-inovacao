@@ -2,19 +2,19 @@
 import {useEffect,useRef,useState} from 'react';
 import {Room,RoomEvent,Track,type RemoteParticipant,type RemoteTrackPublication,type RemoteTrack} from 'livekit-client';
 import type {User} from 'firebase/auth';
-type Props={user:User;roomId:string;sessionId:string;enabled:boolean};
-export default function NativeVideo({user,roomId,sessionId,enabled}:Props){
+type Props={user:User;roomId:string;sessionId:string;enabled:boolean;tenantContext?:{tenantId:string;activityId:string}};
+export default function NativeVideo({user,roomId,sessionId,enabled,tenantContext}:Props){
  const [screen,setScreen]=useState(false),[room,setRoom]=useState<Room|null>(null),[state,setState]=useState('Desconectado'),[error,setError]=useState(''),[mic,setMic]=useState(false),[cam,setCam]=useState(false),[role,setRole]=useState('viewer'),[participants,setParticipants]=useState(0);
  const heartbeat=useRef<ReturnType<typeof setInterval>|null>(null);
  const localVideo=useRef<HTMLVideoElement>(null),remoteVideo=useRef<HTMLDivElement>(null),current=useRef<Room|null>(null);
  useEffect(()=>()=>{if(heartbeat.current)clearInterval(heartbeat.current);void current.current?.disconnect()},[]);
- async function attendance(event:'joined'|'heartbeat'|'left'){try{const token=await user.getIdToken();await fetch('/api/live-video/attendance',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({room:roomId,id:sessionId,event}),keepalive:event==='left'})}catch{/* Telemetria não interrompe a transmissão */}}
+ async function attendance(event:'joined'|'heartbeat'|'left'){if(tenantContext)return;try{const token=await user.getIdToken();await fetch('/api/live-video/attendance',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({room:roomId,id:sessionId,event}),keepalive:event==='left'})}catch{/* Telemetria não interrompe a transmissão */}}
  async function connect(){
   setError('');setState('Conectando...');
   const connection=new Room({adaptiveStream:true,dynacast:true});
   try{
    const auth=await user.getIdToken();
-   const response=await fetch('/api/live-video/token',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify({room:roomId,id:sessionId})});
+   const response=await fetch(tenantContext?'/api/tenant-video-token':'/api/live-video/token',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:JSON.stringify(tenantContext?{...tenantContext,sessionId}:{room:roomId,id:sessionId})});
    const data=await response.json();if(!response.ok)throw Error(data.error??'Falha na autorização');
    setRole(data.role);
    connection.on(RoomEvent.Reconnecting,()=>setState('Reconectando...'));
@@ -32,7 +32,7 @@ export default function NativeVideo({user,roomId,sessionId,enabled}:Props){
    connection.on(RoomEvent.TrackUnsubscribed,(track)=>track.detach().forEach(el=>el.remove()));
    connection.on(RoomEvent.Disconnected,()=>{if(heartbeat.current){clearInterval(heartbeat.current);heartbeat.current=null}void attendance('left');setState('Desconectado');setRoom(null);setMic(false);setCam(false);setScreen(false)});
    await connection.connect(data.serverUrl,data.token);
-   current.current=connection;void attendance('joined');if(heartbeat.current)clearInterval(heartbeat.current);heartbeat.current=setInterval(()=>void attendance('heartbeat'),30000);setRoom(connection);setState('Conectado');setParticipants(connection.remoteParticipants.size);
+   current.current=connection;void attendance('joined');if(heartbeat.current)clearInterval(heartbeat.current);if(!tenantContext)heartbeat.current=setInterval(()=>void attendance('heartbeat'),30000);setRoom(connection);setState('Conectado');setParticipants(connection.remoteParticipants.size);
    for(const participant of connection.remoteParticipants.values())for(const pub of participant.trackPublications.values())if(pub.isSubscribed&&pub.track)renderRemote(pub.track,pub,participant);
   }catch(e){await connection.disconnect();setState('Desconectado');setError(e instanceof Error?e.message:'Falha na conexão')}
  }
