@@ -40,6 +40,7 @@ export async function POST(req:NextRequest){
      tenant:tenant.exists?tenant.data()??null:null,ownerMembership:member.exists?member.data()??null:null});
     if(!plan.ok)return plan.reason;
     if(plan.createTenant)tx.create(tenantRef,{organizationId:id,name:String(org.get('name')??''),type:String(org.get('type')??''),ownerUid:uid,status:'active',createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+    else tx.update(tenantRef,{name:String(org.get('name')??''),type:String(org.get('type')??''),updatedAt:FieldValue.serverTimestamp()});
     if(plan.createOwner)tx.create(memberRef,{uid,tenantId:id,role:'owner',status:'active',createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
     if(plan.createTenant||plan.createOwner)tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:admin.uid,action:'tenant.provisioned',targetUid:uid,createdAt:FieldValue.serverTimestamp()});
    }

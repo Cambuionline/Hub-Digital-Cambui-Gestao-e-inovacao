@@ -27,15 +27,30 @@ def key(index):
                   for f in index["fields"] if f["fieldPath"] != "__name__"))
 
 
-def main():
-    local = json.loads(Path("firestore.indexes.json").read_text(encoding="utf-8"))
+def validate_declaration(local):
     expected = [{"collectionGroup": "hub_admin_messages", "queryScope": "COLLECTION",
                  "fields": [{"fieldPath": f, "order": o} for f, o in fields]}
                 for fields in EXPECTED]
     override = {"collectionGroup": "members", "fieldPath": "uid",
                 "indexes": [{"order": "ASCENDING", "queryScope": "COLLECTION_GROUP"}]}
-    if local != {"indexes": expected, "fieldOverrides": [override]}:
+    # This index is required by enrollment queries, but is outside the
+    # previously approved deployment scope. Never create it in this workflow.
+    deferred = {"collectionGroup": "tenantActivityEnrollments", "queryScope": "COLLECTION",
+                "fields": [{"fieldPath": "status", "order": "ASCENDING"},
+                           {"fieldPath": "sequence", "order": "ASCENDING"}]}
+    if local.get("fieldOverrides") != [override] or set(local) != {"indexes", "fieldOverrides"}:
         raise RuntimeError("Declaration differs from approved scope")
+    declared = local.get("indexes", [])
+    if not isinstance(declared, list) or len(declared) != len(expected) + 1 or any(
+            declared.count(index) != 1 for index in [*expected, deferred]):
+        raise RuntimeError("Declaration differs from approved and deferred scope")
+    return expected
+
+
+def main():
+    local = json.loads(Path("firestore.indexes.json").read_text(encoding="utf-8"))
+    expected = validate_declaration(local)
+    print("Enrollment index deferred for separate approval", flush=True)
     remote = json.loads(gc("composite", "list"))
     existing = {key(i) for i in remote
                 if "/collectionGroups/hub_admin_messages/indexes/" in i["name"]}

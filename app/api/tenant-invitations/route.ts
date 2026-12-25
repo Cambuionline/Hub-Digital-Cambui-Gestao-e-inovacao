@@ -9,7 +9,7 @@ export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(x);
 const assignable:readonly TenantRole[]=TENANT_ROLES.filter(r=>r!=='owner');
-async function payload(req:NextRequest){const raw=await req.text();if(raw.length>700)throw Error('TOO_LARGE');return JSON.parse(raw) as Record<string,unknown>}
+async function payload(req:NextRequest){if(Number(req.headers.get('content-length')??0)>700)throw Error('TOO_LARGE');const raw=await req.text();if(raw.length>700)throw Error('TOO_LARGE');const value:unknown=JSON.parse(raw);if(!value||typeof value!=='object'||Array.isArray(value))throw new SyntaxError('INVALID');return value as Record<string,unknown>}
 /** Pending invitations for the authenticated recipient only. */
 export async function GET(req:NextRequest){
  try{const actor=await requireMember(req);if(!actor)return reply({error:'Autenticação obrigatória'},401);
@@ -42,7 +42,7 @@ export async function PATCH(req:NextRequest){
  const p=await payload(req),tenantId=p.tenantId;if(!validId(tenantId))return reply({error:'Organização inválida'},400);
  const db=adminDb(),tenantRef=db.collection('tenants').doc(tenantId),memberRef=tenantRef.collection('members').doc(actor.uid);
  const outcome=await db.runTransaction(async tx=>{const [tenant,member]=await Promise.all([tx.get(tenantRef),tx.get(memberRef)]);
- if(!tenant.exists||tenant.get('status')!=='active'||!member.exists||member.get('uid')!==actor.uid||member.get('tenantId')!==tenantId||member.get('status')!=='invited'||member.get('role')==='owner')return 'DENIED';
+ if(!tenant.exists||tenant.get('status')!=='active'||!member.exists||member.get('uid')!==actor.uid||member.get('tenantId')!==tenantId||member.get('status')!=='invited'||!assignable.includes(member.get('role') as TenantRole))return 'DENIED';
  tx.update(memberRef,{status:'active',acceptedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
  tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:actor.uid,action:'member.invitation_accepted',targetUid:actor.uid,createdAt:FieldValue.serverTimestamp()});return 'OK';});
  return outcome==='OK'?reply({ok:true,status:'active'}):reply({error:'Convite inexistente ou indisponível'},403);

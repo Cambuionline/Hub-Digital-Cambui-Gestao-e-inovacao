@@ -68,7 +68,7 @@ async function change(req:NextRequest,respond:boolean){
    const [member,profile]=await Promise.all([tx.get(s.tenant.collection('members').doc(actor.uid)),tx.get(db.collection('users').doc(actor.uid))]);
    if(!member.exists||!TENANT_ROLES.includes(member.get('role') as TenantRole)||member.get('role')==='owner'||!canAccessTenantResource({actorUid:actor.uid,tenantId,permission:'tenant.read',membership:member.data() as Membership})||!profile.exists||profile.get('status')!=='approved'||profile.get('disabled')===true)return 'CONFLICT';
    tx.update(s.tenant,{ownerUid:actor.uid,updatedAt:FieldValue.serverTimestamp()});
-   tx.update(s.org,{ownerUid:actor.uid,updatedAt:FieldValue.serverTimestamp()});
+   tx.update(s.org,{ownerUid:actor.uid,ownerEmail:actor.email,updatedAt:FieldValue.serverTimestamp()});
    tx.update(s.tenant.collection('members').doc(ownerUid),{role:'manager',permissionsOverrides:FieldValue.delete(),updatedAt:FieldValue.serverTimestamp()});
    tx.update(member.ref,{role:'owner',permissionsOverrides:FieldValue.delete(),updatedAt:FieldValue.serverTimestamp()});
    tx.update(s.transfer,{status:'accepted',updatedAt:FieldValue.serverTimestamp()});

@@ -5,6 +5,7 @@ import {requireMember} from '@/lib/member-guard';
 import {canAccessTenantResource,type Membership} from '@/lib/tenant-permissions';
 import {businessDate} from '@/lib/business-date';
 import {enrollmentCounts,planEnrollment,planCancellation} from '@/lib/tenant-enrollment';
+import {accountProfileUsable} from '@/lib/account-access';
 
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -64,10 +65,13 @@ async function change(req:NextRequest,cancel:boolean){
     if(!waiting.size)return {code:'CONFLICT'};
     const candidates=waiting.docs.slice(0,50);
     if(candidates.some(d=>!valid(d.id)||d.get('tenantId')!==tenantId||d.get('activityId')!==activityId||d.get('uid')!==d.id||d.id===actor.uid))return {code:'CONFLICT'};
-    const members=await tx.getAll(...candidates.map(d=>tenant.collection('members').doc(d.id)));
+    const [members,profiles]=await Promise.all([
+     tx.getAll(...candidates.map(d=>tenant.collection('members').doc(d.id))),
+     tx.getAll(...candidates.map(d=>db.collection('users').doc(d.id)))
+    ]);
     for(let i=0;i<candidates.length;i++){
      const m=members[i],d=candidates[i];
-     if(m.exists&&canAccessTenantResource({actorUid:d.id,tenantId,permission:'activities.read',membership:m.data() as Membership})){promoted=d;break;}
+     if(m.exists&&accountProfileUsable(profiles[i].data())&&canAccessTenantResource({actorUid:d.id,tenantId,permission:'activities.read',membership:m.data() as Membership})){promoted=d;break;}
      expired.push(d);
     }
     if(!promoted&&waiting.size>50)return {code:'CONFLICT'};

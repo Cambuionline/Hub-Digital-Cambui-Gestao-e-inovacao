@@ -31,6 +31,17 @@ test('synthetic enrollment contention, revocation and promotion remain tenant sc
  assert.equal(h.db.data.get('tenants/tenantA/activities/activityA').registeredCount,1);
  assert.equal(h.db.data.get('tenants/tenantA/activities/activityA').waitlistCount,0);
 });
+
+test('waitlist skips blocked or deleted accounts even when membership remains active',async()=>{
+ const h=createHarness();seed(h);activity(h);for(const u of ['u1','u2','u3','u4'])member(h,u);
+ const route=h.route('tenant-enrollments');
+ for(const u of ['u1','u2','u3','u4'])assert.equal((await route.POST(h.request(actor(u),{tenantId:'tenantA',activityId:'activityA'}))).status,201);
+ h.db.seed('users/u2',{status:'approved',disabled:true});h.db.seed('users/u3',{status:'deleted'});
+ assert.equal((await route.DELETE(h.request(actor('u1'),{tenantId:'tenantA',activityId:'activityA'}))).status,200);
+ const base='tenants/tenantA/activities/activityA/tenantActivityEnrollments/';
+ assert.equal(h.db.data.get(base+'u2').status,'cancelled');assert.equal(h.db.data.get(base+'u3').status,'cancelled');
+ assert.equal(h.db.data.get(base+'u4').status,'registered');
+});
 test('synthetic connection consent and revocation gate messages',async()=>{
  const h=createHarness();seed(h);const connections=h.route('tenant-connections'),messages=h.route('tenant-connection-messages');
  const created=await connections.POST(h.request(actor('ownerA'),{tenantId:'tenantA',targetTenantId:'tenantB'}));assert.equal(created.status,201);
@@ -53,6 +64,7 @@ test('synthetic ownership acceptance is single-use and recent-auth protected',as
  const accepted=await Promise.all([1,2].map(()=>route.PATCH(h.request(actor('recipient'),{tenantId:'tenantA',action:'accept'}))));
  assert.deepEqual(accepted.map(r=>r.status),[200,409]);
  assert.equal(h.db.data.get('tenants/tenantA').ownerUid,'recipient');assert.equal(h.db.data.get('organizations/tenantA').ownerUid,'recipient');
+ assert.equal(h.db.data.get('organizations/tenantA').ownerEmail,'recipient@example.invalid');
  assert.equal(h.db.data.get('tenants/tenantA/members/ownerA').role,'manager');assert.equal(h.db.data.get('tenants/tenantA/members/recipient').role,'owner');
 });
 test('synthetic room reservations reject overlap and allow adjacent slots',async()=>{
