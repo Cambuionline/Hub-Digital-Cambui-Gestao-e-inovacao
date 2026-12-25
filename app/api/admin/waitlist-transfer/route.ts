@@ -1,3 +1,4 @@
+import {businessDate} from '@/lib/business-date';
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
 import {adminDb} from '@/lib/firestore-admin';
@@ -19,7 +20,7 @@ export async function POST(req:NextRequest){
    if(!a.exists||!b.exists||a.get('status')!=='published'||b.get('status')!=='published'||!['event','course'].includes(a.get('kind'))||a.get('kind')!==b.get('kind'))return 'INVALID_ACTIVITY';
    if(!old.exists||old.get('status')!=='waitlisted'||old.get('userUid')!==body.userUid)return 'NOT_WAITLISTED';
    if(existing.exists&&['registered','waitlisted'].includes(existing.get('status')))return 'ALREADY_ENROLLED';
-   const now=new Date(),today=[now.getUTCFullYear(),String(now.getUTCMonth()+1).padStart(2,'0'),String(now.getUTCDate()).padStart(2,'0')].join('-');
+   const now=new Date(),today=businessDate(now);
    if(typeof b.get('endDate')==='string'&&b.get('endDate')<today)return 'EXPIRED';
    const capacity=b.get('capacity'),count=Number(b.get('registeredCount')??0);
    if(typeof capacity==='number'&&capacity>0&&count>=capacity)return 'FULL';
