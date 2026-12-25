@@ -37,7 +37,8 @@ export async function PATCH(req:NextRequest){
  }
  const disabled=action==='block';
  await auth.updateUser(uid,{disabled});
- await db.runTransaction(async tx=>{const snap=await tx.get(ref);tx.set(ref,{disabled,updatedAt:FieldValue.serverTimestamp(),blockedAt:disabled?FieldValue.serverTimestamp():FieldValue.delete(),blockedBy:disabled?admin.uid:FieldValue.delete()},{merge:true});tx.create(db.collection('auditLogs').doc(),{actorUid:admin.uid,action:disabled?'profile.blocked':'profile.unblocked',resource:'users/'+uid,createdAt:FieldValue.serverTimestamp()})});
+ try{await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(snap.get('status')==='deleted')throw Error('DELETED');tx.set(ref,{disabled,updatedAt:FieldValue.serverTimestamp(),blockedAt:disabled?FieldValue.serverTimestamp():FieldValue.delete(),blockedBy:disabled?admin.uid:FieldValue.delete()},{merge:true});tx.create(db.collection('auditLogs').doc(),{actorUid:admin.uid,action:disabled?'profile.blocked':'profile.unblocked',resource:'users/'+uid,createdAt:FieldValue.serverTimestamp()})});}
+ catch(error){if(error instanceof Error&&error.message==='DELETED')await auth.updateUser(uid,{disabled:true});throw error;}
  if(disabled)await auth.revokeRefreshTokens(uid);
  return response({ok:true,disabled});
  }catch(e){console.error('admin user action failed',e);return response({error:e instanceof Error&&e.message==='DELETED'?'Perfil excluído não pode ser desbloqueado':'Não foi possível concluir a operação'},e instanceof Error&&e.message==='DELETED'?409:503)}

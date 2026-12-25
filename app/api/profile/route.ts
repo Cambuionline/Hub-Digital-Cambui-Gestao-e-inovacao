@@ -1,19 +1,12 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {FieldValue} from 'firebase-admin/firestore';
-import {adminAuth} from '@/lib/firebase-admin';
+import {requireMember} from '@/lib/member-guard';
 import {adminDb} from '@/lib/firestore-admin';
 import {validateProfile} from '@/lib/profile-validation';
 export const runtime='nodejs';
 const noStore={'Cache-Control':'no-store'};
 function reply(body:object,status=200){return NextResponse.json(body,{status,headers:noStore});}
-async function identity(req:NextRequest){
- const header=req.headers.get('authorization')??'';
- if(!header.startsWith('Bearer '))return null;
- const auth=adminAuth();const token=await auth.verifyIdToken(header.slice(7),true);
- const user=await auth.getUser(token.uid);
- if(user.disabled||!user.emailVerified||!user.email)return null;
- return {uid:user.uid,email:user.email,displayName:user.displayName??''};
-}
+const identity=requireMember;
 export async function GET(req:NextRequest){
  try{const user=await identity(req);if(!user)return reply({error:'Autenticação e e-mail verificado são obrigatórios.'},401);
  const doc=await adminDb().collection('users').doc(user.uid).get();
