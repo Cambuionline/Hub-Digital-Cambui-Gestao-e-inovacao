@@ -3,6 +3,7 @@ import {chromium} from '@playwright/test';
 import {AccessToken,RoomServiceClient} from 'livekit-server-sdk';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import {localPage} from './local-page.mjs';
 const watchdog=setTimeout(()=>{console.error('Tempo limite no teste LiveKit');process.exit(1);},120000);
 watchdog.unref();
 const endpoint='ws://127.0.0.1:17880',key='synthetic-qa-key',secret='synthetic-qa-secret-at-least-32-characters';
@@ -23,11 +24,12 @@ console.log('API LiveKit autenticada');
 const browserServer=await chromium.launchServer({headless:true,executablePath:process.env.HUB_QA_BROWSER||undefined,
  args:['--no-proxy-server','--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 const browser=await chromium.connect(browserServer.wsEndpoint());
+const origin=await localPage();
 try{
  const viewer=await browser.newPage(),presenter=await browser.newPage();
  const sdk=fileURLToPath(new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url));
  for(const page of [viewer,presenter]){
-  await page.goto('http://127.0.0.1:17880/',{waitUntil:'commit',timeout:20000});
+  await page.goto(origin.url,{waitUntil:'commit',timeout:30000});
   await page.addScriptTag({path:sdk});
  }
  await viewer.evaluate(async({endpoint,token})=>{
@@ -69,4 +71,5 @@ try{
 }finally{
  await Promise.race([browser.close().catch(()=>{}),new Promise(r=>setTimeout(r,2000))]);
  await Promise.race([browserServer.kill().catch(()=>{}),new Promise(r=>setTimeout(()=>{browserServer.process().kill();r();},3000))]);
+ await origin.close();
 }

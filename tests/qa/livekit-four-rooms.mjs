@@ -4,6 +4,7 @@ import {AccessToken,RoomServiceClient} from 'livekit-server-sdk';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import {localPage} from './local-page.mjs';
 const endpoint='ws://127.0.0.1:17880',key='synthetic-qa-key',secret='synthetic-qa-secret-at-least-32-characters';
 const names=[1,2,3,4].map(n=>'hub-sala-'+n+'-qa-'+randomUUID());
 const service=new RoomServiceClient('http://127.0.0.1:17880',key,secret,{requestTimeout:15,failover:false});
@@ -14,7 +15,7 @@ async function token(room,identity,publish){
 }
 const watchdog=setTimeout(()=>{console.error('Tempo limite na homologação de quatro salas');process.exit(1);},180000);
 watchdog.unref();
-let server,browser;const pages=[];
+let server,browser,origin;const pages=[];
 try{
  console.log('Consultando API local');
  await service.listRooms(names);
@@ -26,11 +27,12 @@ try{
  console.log('Navegador iniciado');
  browser=await chromium.connect(server.wsEndpoint());
  const context=await browser.newContext();
+ origin=await localPage();
  console.log('Contexto criado');
  const sdk=fileURLToPath(new URL('../../node_modules/livekit-client/dist/livekit-client.umd.js',import.meta.url));
  await Promise.all(names.map(async(name,i)=>{
   const page=await context.newPage();pages.push(page);
-  await page.goto('http://127.0.0.1:17880/',{waitUntil:'commit',timeout:30000});
+  await page.goto(origin.url,{waitUntil:'commit',timeout:30000});
   await page.addScriptTag({path:sdk});
   console.log('Página pronta',i+1);
   const [publisher,viewer]=await Promise.all([token(name,'presenter-'+i,true),token(name,'viewer-'+i,false)]);
@@ -78,5 +80,6 @@ try{
  await Promise.race([Promise.allSettled(pages.map(page=>page.evaluate(async()=>{const q=globalThis.qa;if(!q)return;clearInterval(q.timer);q.oscillator?.stop();await q.audio?.close();await Promise.all([q.send.disconnect(),q.receive.disconnect()]);}))),new Promise(r=>setTimeout(r,5000))]);
  if(browser)await Promise.race([browser.close().catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
  if(server)await Promise.race([server.kill().catch(()=>{}),new Promise(r=>setTimeout(()=>{server.process().kill();r();},3000))]);
+ if(origin)await origin.close();
  await Promise.allSettled(names.map(name=>service.deleteRoom(name)));
 }

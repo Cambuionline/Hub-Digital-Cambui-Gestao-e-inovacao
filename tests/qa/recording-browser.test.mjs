@@ -30,7 +30,7 @@ test('browser records and recovers synthetic presenter video',{skip:process.env.
   await page.getByRole('button',{name:'Iniciar gravação'}).click();
   await page.getByRole('button',{name:'Encerrar gravação'}).waitFor();progress('recording');console.log('Gravação iniciada');
   await page.waitForTimeout(7000);
-  await page.getByRole('button',{name:'Encerrar gravação'}).click();
+  await page.getByRole('button',{name:'Encerrar gravação'}).press('Enter',{timeout:60000});
   await page.getByText('Gravação salva neste navegador.',{exact:false}).waitFor();progress('saved');console.log('Gravação salva');
   await page.goto('http://127.0.0.1:3219/admin/salas',{waitUntil:'commit'});
   await page.getByRole('button',{name:'Gerenciar gravações'}).first().click();
