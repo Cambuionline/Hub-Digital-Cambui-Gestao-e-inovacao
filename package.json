@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:preview-security": "node scripts/smoke-preview-security.mjs",
-    "test": "node --experimental-strip-types --test tests/publication-dates.test.ts tests/security/tenant-permissions.test.ts tests/tenant-provisioning.test.ts tests/tenant-activity.test.ts"
+    "test": "node --experimental-strip-types --test tests/publication-dates.test.ts tests/security/tenant-permissions.test.ts tests/tenant-provisioning.test.ts tests/tenant-activity.test.ts tests/tenant-audit.test.ts"
   },
   "dependencies": {
     "firebase": "^11.10.0",

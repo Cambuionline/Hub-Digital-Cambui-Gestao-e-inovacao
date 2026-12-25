@@ -13,9 +13,8 @@ export async function requireTenantPermission(req:NextRequest,tenantId:string,pe
  const membershipRef=tenantRef.collection('members').doc(actor.uid);
  const [tenantSnap,membershipSnap]=await Promise.all([tenantRef.get(),membershipRef.get()]);
  if(!tenantSnap.exists||tenantSnap.get('status')!=='active'||!membershipSnap.exists)return null;
- const raw=membershipSnap.data() as Omit<Membership,'uid'|'tenantId'>|undefined;
- if(!raw)return null;
- const membership:Membership={...raw,uid:actor.uid,tenantId};
+ const membership=membershipSnap.data() as Membership|undefined;
+ if(!membership)return null;
  if(!canAccessTenantResource({actorUid:actor.uid,tenantId,permission,membership,resource}))return null;
  return {actor,tenantId,permission,membership};
 }
