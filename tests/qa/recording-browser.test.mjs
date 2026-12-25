@@ -5,6 +5,41 @@ import {appendFileSync} from 'node:fs';
 function progress(step){if(process.env.HUB_QA_PROGRESS_FILE)appendFileSync(process.env.HUB_QA_PROGRESS_FILE,step+'\n');}
 if(process.env.GCLOUD_PROJECT!=='demo-hub-cambui'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:19099'||
  process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:18080')throw Error('Somente emuladores locais');
+test('browser recovers only own synthetic local recording',{skip:process.env.HUB_QA_UI!=='true',timeout:240000},async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.HUB_QA_BROWSER||undefined,args:['--no-proxy-server']});
+ try{
+  const context=await browser.newContext({acceptDownloads:true}),page=await context.newPage();
+  await page.goto('http://127.0.0.1:3219/login',{waitUntil:'commit'});
+  await expect(page.getByRole('button',{name:'Entrar',exact:true})).toBeEnabled({timeout:60000});
+  await page.getByLabel('E-mail').fill('adminqa@example.invalid');
+  await page.getByLabel('Senha').fill('Synthetic-QA-Password-2026!');
+  await page.getByRole('button',{name:'Entrar',exact:true}).click({noWaitAfter:true});
+  await page.waitForURL('**/admin',{waitUntil:'commit',timeout:60000});
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+   const request=indexedDB.open('hub-local-recordings',1);
+   request.onupgradeneeded=()=>{request.result.createObjectStore('meta',{keyPath:'key'});request.result.createObjectStore('chunks',{keyPath:['key','index']});};
+   request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{
+    const db=request.result,tx=db.transaction(['meta','chunks'],'readwrite');
+    for(const [key,ownerUid] of [['own','adminQA'],['other','ownerA']]){
+     tx.objectStore('meta').put({key,ownerUid,sessionId:key,room:'sala-1',mime:'video/webm',created:Date.now()});
+     tx.objectStore('chunks').put({key,index:0,blob:new Blob([new Uint8Array([0x1a,0x45,0xdf,0xa3,1,2,3])],{type:'video/webm'})});
+    }
+    tx.oncomplete=()=>{db.close();resolve(null);};tx.onerror=()=>reject(tx.error);
+   };
+  }));
+  await page.goto('http://127.0.0.1:3219/gravacoes',{waitUntil:'commit'});
+  const buttons=page.getByRole('button',{name:'Baixar cópia local'});
+  await expect(buttons).toHaveCount(1,{timeout:60000});
+  const downloadPromise=page.waitForEvent('download');
+  await buttons.click();
+  const download=await downloadPromise,stream=await download.createReadStream(),parts=[];
+  for await(const part of stream)parts.push(part);
+  assert.deepEqual([...Buffer.concat(parts)],[0x1a,0x45,0xdf,0xa3,1,2,3]);
+  assert.equal(download.suggestedFilename(),'gravacao-own.webm');
+ }finally{await browser.close();}
+});
+
 test('browser records and recovers synthetic presenter video',{skip:process.env.HUB_QA_UI!=='true'||process.env.HUB_QA_LIVEKIT!=='true',timeout:360000},async()=>{
  const server=await chromium.launchServer({headless:true,executablePath:process.env.HUB_QA_BROWSER||undefined,
   args:['--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required']});
