@@ -4,7 +4,7 @@ import {adminAuth} from '@/lib/firebase-admin';
 import {adminDb} from '@/lib/firestore-admin';
 import {requireTenantPermission} from '@/lib/tenant-guard';
 import {requireMember} from '@/lib/member-guard';
-import {TENANT_ROLES,type TenantRole} from '@/lib/tenant-permissions';
+import {TENANT_ROLES,canAccessTenantResource,type Membership,type TenantRole} from '@/lib/tenant-permissions';
 export const runtime='nodejs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(x);
@@ -30,7 +30,7 @@ export async function POST(req:NextRequest){
  if(target.disabled||!target.emailVerified)return reply({error:'A conta de destino deve estar ativa e verificada'},409);
  const db=adminDb(),tenantRef=db.collection('tenants').doc(tenantId),memberRef=tenantRef.collection('members').doc(uid);
  const outcome=await db.runTransaction(async tx=>{const [tenant,owner,member]=await Promise.all([tx.get(tenantRef),tx.get(tenantRef.collection('members').doc(access.actor.uid)),tx.get(memberRef)]);
- if(!tenant.exists||tenant.get('status')!=='active'||tenant.get('ownerUid')!==access.actor.uid||!owner.exists||owner.get('status')!=='active'||owner.get('role')!=='owner')return 'DENIED';
+ if(!tenant.exists||tenant.get('status')!=='active'||tenant.get('ownerUid')!==access.actor.uid||!owner.exists||owner.get('role')!=='owner'||!canAccessTenantResource({actorUid:access.actor.uid,tenantId,permission:'members.manage',membership:owner.data() as Membership}))return 'DENIED';
  if(member.exists)return 'EXISTS';
  tx.create(memberRef,{uid,tenantId,role,status:'invited',invitedBy:access.actor.uid,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
  tx.create(tenantRef.collection('auditLogs').doc(),{actorUid:access.actor.uid,action:'member.invited',targetUid:uid,role,createdAt:FieldValue.serverTimestamp()});return 'OK';});
