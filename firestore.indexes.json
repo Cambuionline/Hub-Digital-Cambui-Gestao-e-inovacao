@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "tenantActivityEnrollments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "sequence", "order": "ASCENDING"}
+      ]
+    },
+    {
       "collectionGroup": "hub_admin_messages",
       "queryScope": "COLLECTION",
       "fields": [

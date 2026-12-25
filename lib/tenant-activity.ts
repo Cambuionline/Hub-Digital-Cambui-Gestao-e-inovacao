@@ -2,7 +2,7 @@ import {validatePublicationDates,type PublicationKind,type PublicationDates} fro
 
 export const ACTIVITY_KINDS=['event','course','opportunity','workshop','mentoring','incubation','acceleration','meeting','consulting'] as const;
 export type ActivityStatus='draft'|'published'|'cancelled';
-export type ActivityFields={kind:PublicationKind;title:string;description:string}&PublicationDates;
+export type ActivityFields={kind:PublicationKind;title:string;description:string;capacity:number|null}&PublicationDates;
 
 export function validateTenantActivity(value:unknown):{fields?:ActivityFields;error?:string}{
   if(!value||typeof value!=='object'||Array.isArray(value))return {error:'Dados inválidos.'};
@@ -13,7 +13,10 @@ export function validateTenantActivity(value:unknown):{fields?:ActivityFields;er
     return {error:'Informe tipo, título de 5 a 120 caracteres e descrição de 10 a 1000 caracteres.'};
   const dates=validatePublicationDates(p.kind as PublicationKind,p);
   if(!dates.dates)return {error:dates.error};
-  return {fields:{kind:p.kind as PublicationKind,title,description,...dates.dates}};
+  if(p.capacity!==undefined&&p.capacity!==null&&p.capacity!==''&&typeof p.capacity!=='number'&&!(typeof p.capacity==='string'&&/^\d+$/.test(p.capacity)))return {error:'Capacidade inválida.'};
+  const capacity=p.kind==='opportunity'||p.capacity===undefined||p.capacity===null||p.capacity===''?null:Number(p.capacity);
+  if(capacity!==null&&(!Number.isSafeInteger(capacity)||capacity<1||capacity>10000))return {error:'A capacidade deve ser um inteiro entre 1 e 10000.'};
+  return {fields:{kind:p.kind as PublicationKind,title,description,capacity,...dates.dates}};
 }
 
 export function canTransitionActivity(from:unknown,to:unknown):boolean{

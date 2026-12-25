@@ -36,7 +36,8 @@ export async function GET(req:NextRequest){
   const snap=await query.get(),page=snap.docs.slice(0,50);
   const items=page.filter(d=>d.get('tenantId')===tenantId&&(access.manage||d.get('status')==='published')).map(d=>({
    id:d.id,kind:d.get('kind'),title:d.get('title'),description:d.get('description'),status:d.get('status'),
-   startDate:d.get('startDate')??null,endDate:d.get('endDate')??null,deadline:d.get('deadline')??null
+   startDate:d.get('startDate')??null,endDate:d.get('endDate')??null,deadline:d.get('deadline')??null,
+   capacity:d.get('capacity')??null,registeredCount:d.get('registeredCount')??0,waitlistCount:d.get('waitlistCount')??0
   }));
   return reply({items,nextCursor:snap.size>50?page[page.length-1].id:null});
  }catch{return reply({error:'Consulta indisponível'},503);}
@@ -50,7 +51,7 @@ export async function POST(req:NextRequest){
   const db=adminDb(),tenant=db.collection('tenants').doc(tenantId),ref=tenant.collection('activities').doc();
   const created=await db.runTransaction(async tx=>{
    if(!await allowed(tx,tenantId,actor.uid,'activities.manage'))return false;
-   tx.create(ref,{...validation.fields,tenantId,status:'draft',createdBy:actor.uid,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+   tx.create(ref,{...validation.fields,tenantId,status:'draft',registeredCount:0,waitlistCount:0,nextWaitlistSequence:0,createdBy:actor.uid,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
    tx.create(tenant.collection('auditLogs').doc(),{actorUid:actor.uid,action:'activity.created',resourceId:ref.id,createdAt:FieldValue.serverTimestamp()});
    return true;
   });

@@ -5,7 +5,11 @@ import {validateTenantActivity,canTransitionActivity} from '../lib/tenant-activi
 const event={kind:'event',title:'Evento de teste',description:'Descrição de teste',startDate:'2027-01-10',endDate:'2027-01-11'};
 test('validates and normalizes a tenant activity',()=>{
   const result=validateTenantActivity({...event,title:'  Evento de teste  ',tenantId:'ignored',role:'owner'});
-  assert.deepEqual(result.fields,{kind:'event',title:'Evento de teste',description:'Descrição de teste',startDate:'2027-01-10',endDate:'2027-01-11',deadline:null});
+  assert.deepEqual(result.fields,{kind:'event',title:'Evento de teste',description:'Descrição de teste',capacity:null,startDate:'2027-01-10',endDate:'2027-01-11',deadline:null});
+});
+test('capacity is optional and must be a bounded integer',()=>{
+  assert.equal(validateTenantActivity({...event,capacity:12}).fields?.capacity,12);
+  for(const capacity of [0,-1,1.5,10001,true,{},'abc'])assert.equal(validateTenantActivity({...event,capacity}).fields,undefined);
 });
 test('rejects invalid input, dates and kinds',()=>{
   for(const value of [null,[],{...event,kind:'unknown'},{...event,title:'x'},{...event,endDate:'2027-01-01'},{...event,startDate:'2027-02-30'}])
