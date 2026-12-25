@@ -49,7 +49,8 @@ try{
  let ready=false;
  for(let i=0;i<90;i++){if(server.exitCode!==null)throw Error('Servidor encerrado');try{ready=(await fetch('http://127.0.0.1:3219/api/health')).ok;}catch{}if(ready)break;await new Promise(r=>setTimeout(r,1000));}
  if(!ready)throw Error('Servidor local indisponível');
- const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1','tests/qa/homologation.test.mjs'],{env,stdio:'inherit'});
+ const pattern=process.env.HUB_QA_TEST_PATTERN;
+ const tests=spawn(process.execPath,['--experimental-strip-types','--test','--test-concurrency=1',...(pattern?['--test-name-pattern='+pattern]:[]),'tests/qa/homologation.test.mjs'],{env,stdio:'inherit'});
  const code=await new Promise((resolve,reject)=>{tests.once('error',reject);tests.once('exit',resolve);});
  if(code!==0)process.exitCode=1;
 }finally{

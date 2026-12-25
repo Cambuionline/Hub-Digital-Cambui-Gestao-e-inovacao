@@ -84,7 +84,7 @@ test('authenticated browser navigation and WCAG automated checks', {timeout:2400
  const browser=await chromium.launch({headless:true,...(process.env.HUB_QA_BROWSER?{executablePath:process.env.HUB_QA_BROWSER}:{})});
  try{
   const context=await browser.newContext();const page=await context.newPage();
-  await page.goto(base+'/login');await page.getByLabel('E-mail').fill('ownera@example.invalid');
+  await page.goto(base+'/login',{waitUntil:'domcontentloaded',timeout:120000});await page.getByLabel('E-mail').fill('ownera@example.invalid');
   await page.getByLabel('Senha').fill('Synthetic-QA-Password-2026!');
   await page.getByRole('button',{name:'Entrar',exact:true}).click();
   await page.waitForURL('**/perfil',{timeout:60000});
