@@ -1,5 +1,9 @@
 # HUB Digital Cambuí — Relatório das fases críticas
 
+## Agendamento local de encerramento
+
+O endpoint autenticado mantém um cursor no Firestore e retoma salas vencidas após interrupções. Um trabalhador Docker local pode consultar o endpoint da prévia a cada cinco minutos. A disponibilidade depende da máquina, do Docker e da rede. O segredo fica na configuração sensível da prévia e no arquivo local protegido, fora do repositório. A produção requer configuração própria e uma validação operacional antes da promoção.
+
 ## Correções adicionais
 
 A página Gravações agora lista as cópias locais da conta no navegador, inclusive de atividades encerradas, e permite baixar os arquivos sem depender do bucket. Os clientes de vídeo recebem o horário final autorizado pelo servidor e desconectam ao atingir esse horário. A proteção depende do navegador em execução e do relógio local. O encerramento obrigatório no provedor ainda exige o agendador do servidor.
