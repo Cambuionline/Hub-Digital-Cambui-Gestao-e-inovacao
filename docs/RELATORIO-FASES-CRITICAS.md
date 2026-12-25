@@ -1,5 +1,11 @@
 # HUB Digital Cambuí — Relatório das fases críticas
 
+## Correções adicionais
+
+A página Gravações agora lista as cópias locais da conta no navegador, inclusive de atividades encerradas, e permite baixar os arquivos sem depender do bucket. Os clientes de vídeo recebem o horário final autorizado pelo servidor e desconectam ao atingir esse horário. A proteção depende do navegador em execução e do relógio local. O encerramento obrigatório no provedor ainda exige o agendador do servidor.
+
+TypeScript, build de homologação e 85 testes passaram. A repetição do teste completo de gravação em navegador conectou o vídeo, mas excedeu o prazo antes de confirmar o início da gravação. A recuperação ponta a ponta continua sem confirmação nessa execução. Não houve provisionamento de serviços pagos nem promoção para produção.
+
 ## Agenda e reservas
 
 Implementados paginação por data de criação, ordenação antes do limite, atualização periódica da primeira página e exibição de sala, horário de Brasília e acesso ao estúdio. A consulta exige perfil aprovado. A reserva e a publicação são gravadas na mesma transação. Cancelar uma reserva pela Agenda ou pelo painel de salas atualiza a sessão e a publicação em conjunto. Título e descrição vinculados podem ser editados com sincronização do título da sala.

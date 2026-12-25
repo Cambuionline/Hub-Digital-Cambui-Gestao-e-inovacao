@@ -39,6 +39,6 @@ export async function POST(req:NextRequest){
   const roomName='hub-tenant-'+createHash('sha256').update(JSON.stringify([tenantId,activityId,sessionId])).digest('hex');
   const token=new AccessToken(key,secret,{identity:actor.uid,name:decision.role==='presenter'?'Gestor':'Participante',ttl});
   token.addGrant({roomJoin:true,room:roomName,canPublish:decision.role==='presenter',canPublishData:decision.role==='presenter',canSubscribe:true});
-  return reply({serverUrl:host,token:await token.toJwt(),roomName,role:decision.role});
+  return reply({serverUrl:host,token:await token.toJwt(),roomName,endsAt:decision.endMs,role:decision.role});
  }catch{return reply({error:'Não foi possível autorizar o vídeo'},503);}
 }

@@ -32,7 +32,7 @@ export async function POST(req:NextRequest){
   const roomName=liveRoomName(body.room,session.id);
   const token=new AccessToken(key,secret,{identity:member.uid,name:manager?'Gestor':'Participante',ttl});
   token.addGrant({roomJoin:true,room:roomName,canPublish:!!manager,canPublishData:!!manager,canSubscribe:true});
-  return reply({serverUrl:host,token:await token.toJwt(),roomName,role:manager?'presenter':'viewer',title:String(session.get('title')??'Atividade')});
+  return reply({serverUrl:host,token:await token.toJwt(),roomName,endsAt:end,role:manager?'presenter':'viewer',title:String(session.get('title')??'Atividade')});
  }catch(e){
   if(e instanceof BodyTooLarge)return reply({error:'Dados excedem limite'},413);
   if(e instanceof SyntaxError)return reply({error:'JSON inválido'},400);

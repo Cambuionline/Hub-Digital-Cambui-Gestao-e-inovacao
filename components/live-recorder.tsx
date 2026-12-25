@@ -73,7 +73,7 @@ export default function LiveRecorder({room,user,roomId,sessionId}:{room:Room;use
    };
    recorder.onstop=()=>{void queue.finally(()=>{
     cleanup();stream.getTracks().forEach(t=>t.stop());setRunning(false);setBusy(false);
-    setMessage(failed?'Falha ao salvar parte da gravação local.':'Gravação salva neste navegador. Atualize a biblioteca da atividade para baixar ou enviar.');
+    setMessage(failed?'Falha ao salvar parte da gravação local.':'Gravação salva neste navegador. Acesse Gravações para baixar a cópia local ou a biblioteca da atividade para enviar.');
    });};
    recorder.onerror=()=>{failed=true;if(recorder?.state==='recording')recorder.stop();};
    recorder.start(5000);setRunning(true);setBusy(false);

@@ -7,8 +7,10 @@ type Props={user:User;roomId:string;sessionId:string;enabled:boolean;tenantConte
 export default function NativeVideo({user,roomId,sessionId,enabled,tenantContext}:Props){
  const [screen,setScreen]=useState(false),[room,setRoom]=useState<Room|null>(null),[state,setState]=useState('Desconectado'),[error,setError]=useState(''),[mic,setMic]=useState(false),[cam,setCam]=useState(false),[role,setRole]=useState('viewer'),[participants,setParticipants]=useState(0);
  const heartbeat=useRef<ReturnType<typeof setInterval>|null>(null);
+ const deadline=useRef<ReturnType<typeof setTimeout>|null>(null);
+ function clearDeadline(){if(deadline.current){clearTimeout(deadline.current);deadline.current=null;}}
  const localVideo=useRef<HTMLVideoElement>(null),remoteVideo=useRef<HTMLDivElement>(null),current=useRef<Room|null>(null);
- useEffect(()=>()=>{if(heartbeat.current)clearInterval(heartbeat.current);void current.current?.disconnect()},[]);
+ useEffect(()=>()=>{clearDeadline();if(heartbeat.current)clearInterval(heartbeat.current);void current.current?.disconnect()},[]);
  async function attendance(event:'joined'|'heartbeat'|'left'){if(tenantContext)return;try{const token=await user.getIdToken();await fetch('/api/live-video/attendance',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({room:roomId,id:sessionId,event}),keepalive:event==='left'})}catch{/* Telemetria não interrompe a transmissão */}}
  async function connect(){
   setError('');setState('Conectando...');
@@ -31,8 +33,11 @@ export default function NativeVideo({user,roomId,sessionId,enabled,tenantContext
    };
    connection.on(RoomEvent.TrackSubscribed,renderRemote);
    connection.on(RoomEvent.TrackUnsubscribed,(track)=>track.detach().forEach(el=>el.remove()));
-   connection.on(RoomEvent.Disconnected,()=>{if(heartbeat.current){clearInterval(heartbeat.current);heartbeat.current=null}void attendance('left');setState('Desconectado');setRoom(null);setMic(false);setCam(false);setScreen(false)});
+   connection.on(RoomEvent.Disconnected,()=>{clearDeadline();if(heartbeat.current){clearInterval(heartbeat.current);heartbeat.current=null}void attendance('left');setState('Desconectado');setRoom(null);setMic(false);setCam(false);setScreen(false)});
    await connection.connect(data.serverUrl,data.token);
+   if(typeof data.endsAt!=='number'||!Number.isFinite(data.endsAt)||data.endsAt<=Date.now()){await connection.disconnect();throw Error('Sessão encerrada');}
+   const checkDeadline=()=>{const remaining=data.endsAt-Date.now();if(remaining>0){deadline.current=setTimeout(checkDeadline,Math.min(remaining,2147483647));return;}void connection.disconnect();setError('A atividade terminou no horário agendado.');};
+   clearDeadline();checkDeadline();
    current.current=connection;void attendance('joined');if(heartbeat.current)clearInterval(heartbeat.current);if(!tenantContext)heartbeat.current=setInterval(()=>void attendance('heartbeat'),30000);setRoom(connection);setState('Conectado');setParticipants(connection.remoteParticipants.size);
    for(const participant of connection.remoteParticipants.values())for(const pub of participant.trackPublications.values())if(pub.isSubscribed&&pub.track)renderRemote(pub.track,pub,participant);
   }catch(e){await connection.disconnect();setState('Desconectado');setError(e instanceof Error?e.message:'Falha na conexão')}

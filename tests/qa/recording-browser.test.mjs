@@ -33,15 +33,9 @@ test('browser records and recovers synthetic presenter video',{skip:process.env.
   await page.getByRole('button',{name:'Encerrar gravação'}).press('Enter',{timeout:60000});
   await page.getByText('Gravação salva neste navegador.',{exact:false}).waitFor();progress('saved');console.log('Gravação salva');
   const libraryPage=await context.newPage();
-  await libraryPage.goto('http://127.0.0.1:3219/admin/salas',{waitUntil:'domcontentloaded',timeout:90000});
-  try{
-   await libraryPage.getByRole('button',{name:'Gerenciar gravações'}).first().click({timeout:90000});
-  }catch(error){
-   console.error('Estado do painel sintético:',(await libraryPage.locator('body').innerText({timeout:5000}).catch(()=>'' )).slice(0,2500));
-   throw error;
-  }
+  await libraryPage.goto('http://127.0.0.1:3219/gravacoes',{waitUntil:'domcontentloaded',timeout:90000});
   const downloadPromise=libraryPage.waitForEvent('download');
-  await libraryPage.getByRole('button',{name:'Baixar',exact:true}).click();
+  await libraryPage.getByRole('button',{name:'Baixar cópia local',exact:true}).click({timeout:90000});
   const download=await downloadPromise,stream=await download.createReadStream();
   const parts=[];for await(const part of stream)parts.push(part);
   const bytes=Buffer.concat(parts);
