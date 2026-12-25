@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 // Starts an isolated loopback server. No credentials or external services are used.
 const port=31000+Math.floor(Math.random()*8000),base=`http://127.0.0.1:${port}`;
 const next=fileURLToPath(new URL('../node_modules/next/dist/bin/next',import.meta.url));
-const child=spawn(process.execPath,[next,'dev','--hostname','127.0.0.1','--port',String(port)],{stdio:'ignore',env:{...process.env,NEXT_TELEMETRY_DISABLED:'1'}});
+const child=spawn(process.execPath,[next,'dev','--webpack','--hostname','127.0.0.1','--port',String(port)],{stdio:'ignore',env:{...process.env,NEXT_TELEMETRY_DISABLED:'1'}});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 try{
  let ready=false;
